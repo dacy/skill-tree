@@ -4,6 +4,16 @@ import SwiftUI
 struct ProfileView: View {
     @Environment(AppStore.self) private var store
 
+    /// Cached so the (expensive) ImageRenderer runs only when the underlying
+    /// stats change — not on every body evaluation, which is what eagerly
+    /// evaluated ShareLink arguments would otherwise cause.
+    @State private var shareImage = Image(systemName: "circle.hexagongrid.fill")
+
+    /// A cheap fingerprint of everything the share card draws from.
+    private var shareSignature: String {
+        "\(store.totalXP)-\(store.currentStreak)-\(store.data.completions.count)-\(store.data.entries.count)"
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -21,15 +31,22 @@ struct ProfileView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     ShareLink(
-                        item: renderShareCard(),
-                        preview: SharePreview("My SkillTree", image: renderShareCard())
+                        item: shareImage,
+                        preview: SharePreview("My SkillTree", image: shareImage)
                     ) {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
                     .accessibilityLabel("Share your skill tree")
                 }
             }
+            .onAppear { regenerateShareCard() }
+            .onChange(of: shareSignature) { _, _ in regenerateShareCard() }
         }
+    }
+
+    @MainActor
+    private func regenerateShareCard() {
+        shareImage = renderShareCard()
     }
 
     // MARK: - Sections

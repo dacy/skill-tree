@@ -150,50 +150,68 @@ final class AppStore {
             (data.entries.map(\.date) + data.completions.map(\.date))
                 .map { cal.startOfDay(for: $0) }
         )
+        // Activity plus days a freeze has already permanently covered.
         var covered = activity.union(data.frozenDays)
 
         guard let yesterday = cal.date(byAdding: .day, value: -1, to: today) else { return }
-        let cursor = covered.contains(today) ? today : yesterday
 
-        // Bridge a leading gap if the bank can cover every missed day.
-        if !covered.contains(cursor), data.freezesBanked > 0 {
+        // Anchor the streak at today if it is logged, otherwise yesterday —
+        // today isn't over, so an empty today shouldn't yet break the run.
+        let anchor = covered.contains(today) ? today : yesterday
+
+        // Walk backward from the anchor. A missed day breaks the streak unless
+        // a banked freeze can bridge it to a real earlier active day — so a
+        // freeze is only ever spent when it genuinely preserves a run, never
+        // wasted extending a dead tail, and today is never frozen.
+        var streak = 0
+        var day = anchor
+        var budget = data.freezesBanked
+        var toFreeze: [Date] = []
+
+        while true {
+            if covered.contains(day) {
+                streak += 1
+                guard let previous = cal.date(byAdding: .day, value: -1, to: day) else { break }
+                day = previous
+                continue
+            }
+            // `day` is a gap. Look back up to `budget` days for the next active day.
             var gap: [Date] = []
-            var probe = cursor
-            while !covered.contains(probe) && gap.count < data.freezesBanked {
-                gap.append(probe)
-                guard let previous = cal.date(byAdding: .day, value: -1, to: probe) else { break }
-                probe = previous
+            var probe: Date? = day
+            while let p = probe, !covered.contains(p), gap.count < budget {
+                gap.append(p)
+                probe = cal.date(byAdding: .day, value: -1, to: p)
             }
-            if covered.contains(probe), !gap.isEmpty {
-                for day in gap {
-                    data.frozenDays.append(day)
-                    covered.insert(day)
-                }
-                data.freezesBanked -= gap.count
-                save()
+            guard let landing = probe, covered.contains(landing), !gap.isEmpty else {
+                break  // can't bridge to an earlier active day; streak ends here
             }
+            for g in gap { covered.insert(g) }
+            toFreeze.append(contentsOf: gap)
+            budget -= gap.count
+            // Loop repeats; `day` is now covered and will be counted.
         }
 
-        var streak = 0
-        var day = cursor
-        while covered.contains(day) {
-            streak += 1
-            guard let previous = cal.date(byAdding: .day, value: -1, to: day) else { break }
-            day = previous
+        var dirty = false
+        if !toFreeze.isEmpty {
+            data.frozenDays.append(contentsOf: toFreeze)
+            data.freezesBanked -= toFreeze.count
+            dirty = true
         }
         currentStreak = streak
 
-        // Earn one freeze per completed week of the current streak.
+        // Earn one freeze per completed week of the current streak, capped at
+        // two in the bank — forgiveness, not an infinite safety net.
         let weeks = streak / 7
         if weeks > data.freezesEarned {
             let earned = weeks - data.freezesEarned
             data.freezesEarned = weeks
             data.freezesBanked = min(2, data.freezesBanked + earned)
-            save()
+            dirty = true
         } else if weeks < data.freezesEarned {
             data.freezesEarned = weeks
-            save()
+            dirty = true
         }
+        if dirty { save() }
     }
 
     /// Whether the user logged anything today — drives the gentle daily nudge.

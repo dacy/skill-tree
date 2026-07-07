@@ -16,47 +16,49 @@ struct MilestoneDetailView: View {
         store.completion(for: milestone.id)
     }
 
+    // No NavigationStack here — each presenter (sheet or push) supplies its own
+    // navigation context, so this view never nests a stack inside another.
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    badge
-                    Text(milestone.title)
-                        .font(.title3.bold())
-                        .multilineTextAlignment(.center)
-                    Text(milestone.detail)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+        ScrollView {
+            VStack(spacing: 18) {
+                badge
+                Text(milestone.title)
+                    .font(.title3.bold())
+                    .multilineTextAlignment(.center)
+                Text(milestone.detail)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
 
-                    Label("+\(milestone.xp) XP", systemImage: "sparkles")
-                        .font(.stat(16))
-                        .foregroundStyle(domain.color)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .background(Capsule().fill(domain.color.opacity(0.12)))
+                Label("+\(milestone.xp) XP", systemImage: "sparkles")
+                    .font(.stat(16))
+                    .foregroundStyle(domain.color)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(domain.color.opacity(0.12)))
 
-                    if let completion {
-                        completedSection(completion)
-                    } else {
-                        claimSection
-                    }
-                }
-                .padding(20)
-            }
-            .background(Color(.systemGroupedBackground))
-            .overlay {
-                if justClaimed {
-                    ConfettiBurst(color: domain.color)
+                if let completion {
+                    completedSection(completion)
+                } else {
+                    claimSection
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .sensoryFeedback(.success, trigger: justClaimed) { _, new in new }
+            .padding(20)
         }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(domain.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay {
+            if justClaimed {
+                ConfettiBurst(color: domain.color)
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
+        .sensoryFeedback(.success, trigger: justClaimed) { _, new in new }
     }
 
     private var badge: some View {

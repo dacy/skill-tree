@@ -24,14 +24,14 @@ struct TodayView: View {
             .overlay(alignment: .top) { gainToast }
             .sheet(isPresented: $showComposer) {
                 ComposerView { gained, suggestions in
-                    lastGain = gained
+                    withAnimation(Theme.rewardSpring) { lastGain = gained }
                     pendingSuggestions = suggestions
                     if !suggestions.isEmpty {
                         showSuggestions = true
                     }
                     Task {
                         try? await Task.sleep(for: .seconds(2.2))
-                        lastGain = nil
+                        withAnimation(Theme.rewardSpring) { lastGain = nil }
                     }
                 }
             }
@@ -116,7 +116,6 @@ struct TodayView: View {
                 .shadow(color: Color.accentColor.opacity(0.4), radius: 10, y: 4)
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .padding(.top, 8)
-                .animation(Theme.rewardSpring, value: lastGain)
         }
     }
 }

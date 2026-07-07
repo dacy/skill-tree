@@ -32,8 +32,10 @@ struct SkillTreeView: View {
         .navigationTitle(domain.name)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selectedMilestone) { milestone in
-            MilestoneDetailView(domain: domain, milestone: milestone)
-                .presentationDetents([.medium, .large])
+            NavigationStack {
+                MilestoneDetailView(domain: domain, milestone: milestone)
+            }
+            .presentationDetents([.medium, .large])
         }
     }
 

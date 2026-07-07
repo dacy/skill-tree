@@ -1,0 +1,144 @@
+{
+  "domains": [
+    {
+      "id": "ai-engineering",
+      "name": "AI Engineering",
+      "tagline": "Forge intelligence into products",
+      "description": "Building applications powered by large language models and other foundation models: prompting, retrieval, agents, evaluation, and shipping AI features users actually rely on. Spans prototyping with model APIs through hardening production AI systems.",
+      "framework": "Progression modeled on the Dreyfus model of skill acquisition mapped to O*NET/ESCO competencies for AI/ML specialists, with milestones aligned to vendor credentials such as the Azure AI Engineer Associate and AWS Certified AI Practitioner.",
+      "sfSymbol": "brain.head.profile",
+      "colorHex": "#AF52DE",
+      "keywords": ["prompt", "prompt engineering", "system prompt", "few-shot", "chain of thought", "rag", "retrieval augmented generation", "llm", "large language model", "fine-tuned", "fine-tuning", "langchain", "llamaindex", "agent", "agentic", "multi-agent", "chatbot", "copilot", "ai assistant", "embedding", "embeddings", "vector database", "pinecone", "weaviate", "semantic search", "reranker", "openai api", "anthropic api", "claude api", "gpt", "function calling", "tool use", "structured output", "context window", "token limit", "hallucination", "guardrails", "evals", "llm evaluation", "llm-as-judge", "hugging face", "transformer", "mcp server", "multimodal", "text-to-speech"]
+    },
+    {
+      "id": "ai-infrastructure",
+      "name": "AI Infrastructure",
+      "tagline": "Command the engines beneath the magic",
+      "description": "The MLOps and systems side of AI: training pipelines, GPU clusters, model serving, monitoring, and everything that keeps models fast, cheap, and reliable in production. It is where machine learning meets serious infrastructure engineering.",
+      "framework": "Progression modeled on Google Cloud's and Microsoft's MLOps maturity models, with credential milestones from the Google Professional Machine Learning Engineer and AWS Certified Machine Learning – Specialty tracks.",
+      "sfSymbol": "server.rack",
+      "colorHex": "#5856D6",
+      "keywords": ["mlops", "model serving", "inference", "inference server", "gpu", "gpu cluster", "cuda", "nvidia", "a100", "h100", "kubeflow", "mlflow", "sagemaker", "vertex ai", "triton", "tensorrt", "vllm", "torchserve", "onnx", "model registry", "feature store", "training run", "training job", "distributed training", "deepspeed", "ray cluster", "pytorch", "tensorflow", "checkpoint", "quantization", "qlora", "batch inference", "inference latency", "throughput tuning", "model monitoring", "drift detection", "model rollout", "gpu utilization", "data parallelism", "mixed precision", "serving endpoint"]
+    },
+    {
+      "id": "cloud-architecture",
+      "name": "Cloud Architecture",
+      "tagline": "Architect castles in the cloud",
+      "description": "Designing resilient, secure, and cost-effective systems on AWS, Azure, and Google Cloud. Covers networking, identity, high availability, infrastructure as code, and the judgment to pick the right building blocks for each workload.",
+      "framework": "Progression modeled on the AWS certification ladder (Cloud Practitioner → Solutions Architect Associate → Professional) and the AWS Well-Architected Framework, cross-referenced with Google Professional Cloud Architect and Azure Solutions Architect Expert competencies.",
+      "sfSymbol": "cloud",
+      "colorHex": "#32ADE6",
+      "keywords": ["aws", "azure", "gcp", "google cloud", "terraform", "cloudformation", "infrastructure as code", "iac", "vpc", "subnet", "security group", "iam policy", "load balancer", "s3", "ec2", "lambda", "serverless", "api gateway", "cloudfront", "cdn", "route53", "dns failover", "eks", "aks", "gke", "multi-region", "availability zone", "high availability", "disaster recovery", "fault tolerance", "autoscaling", "landing zone", "cloud migration", "well-architected", "cost optimization", "finops", "hybrid cloud", "solution architecture", "architecture diagram", "reference architecture", "cloud certification"]
+    },
+    {
+      "id": "software-engineering",
+      "name": "Software Engineering",
+      "tagline": "Craft code that endures",
+      "description": "The core craft of writing, testing, reviewing, and shipping software. From clean functions and solid tests to system design and maintainable codebases across any language or stack.",
+      "framework": "Progression modeled on the SFIA (Skills Framework for the Information Age) responsibility levels and the IEEE SWEBOK knowledge areas, interpreted through the Dreyfus novice-to-expert stages.",
+      "sfSymbol": "chevron.left.forwardslash.chevron.right",
+      "colorHex": "#007AFF",
+      "keywords": ["pull request", "code review", "refactor", "refactoring", "unit test", "integration test", "tdd", "debugging", "bug fix", "stack trace", "regression", "git", "commit", "merge conflict", "branch", "ci pipeline", "linter", "typescript", "javascript", "rust", "golang", "swift", "kotlin", "react", "frontend", "backend", "rest api", "api endpoint", "graphql", "database migration", "design pattern", "data structure", "algorithm", "leetcode", "tech debt", "dependency upgrade", "shipped a feature", "codebase", "pair programming", "open source contribution", "ios app", "web app"]
+    },
+    {
+      "id": "data-science",
+      "name": "Data Science & Analytics",
+      "tagline": "Divine truth from raw data",
+      "description": "Turning messy data into decisions: statistics, experimentation, machine-learning modeling, and clear analytical storytelling with dashboards and reports. Includes the data wrangling and pipeline skills that make analysis possible.",
+      "framework": "Progression modeled on the INFORMS Certified Analytics Professional (CAP) domains and the EU EDISON Data Science Framework competence groups.",
+      "sfSymbol": "chart.bar",
+      "colorHex": "#30B0C7",
+      "keywords": ["pandas", "numpy", "sql query", "dataset", "data cleaning", "data wrangling", "exploratory analysis", "eda", "jupyter", "notebook", "data visualization", "dashboard", "tableau", "power bi", "looker", "regression model", "classification model", "clustering", "feature engineering", "scikit-learn", "xgboost", "hypothesis test", "a/b test", "statistical significance", "p-value", "confidence interval", "correlation", "forecasting", "time series", "anomaly detection", "cohort analysis", "churn analysis", "funnel analysis", "kaggle", "etl", "data warehouse", "bigquery", "snowflake", "dbt", "spark", "data pipeline"]
+    },
+    {
+      "id": "business-entrepreneurship",
+      "name": "Business & Entrepreneurship",
+      "tagline": "Build ventures from bold ideas",
+      "description": "Starting and growing ventures: finding customers, testing ideas, pricing, selling, and running the commercial engine of a product or company. Applies equally to startups, side businesses, and intrapreneurship.",
+      "framework": "Progression modeled on the European Commission's EntreComp entrepreneurship competence framework (its 15 competences and 8 proficiency levels), supplemented by Lean Startup build-measure-learn practice.",
+      "sfSymbol": "briefcase",
+      "colorHex": "#FF9500",
+      "keywords": ["startup", "pitch deck", "investor pitch", "fundraising", "venture capital", "term sheet", "mvp", "customer discovery", "customer interview", "product-market fit", "lean canvas", "business model", "business plan", "market research", "competitor analysis", "go-to-market", "pricing strategy", "revenue", "profit margin", "unit economics", "arr", "mrr", "saas metrics", "sales call", "closed a deal", "lead generation", "cold outreach", "crm", "sales funnel", "conversion rate", "marketing campaign", "seo", "brand strategy", "partnership deal", "b2b", "e-commerce", "shopify", "llc", "incorporation", "invoice", "side business"]
+    },
+    {
+      "id": "public-speaking",
+      "name": "Public Speaking",
+      "tagline": "Move rooms with your voice",
+      "description": "Speaking with confidence and impact, from a toast at dinner to a keynote on the main stage. Builds structure, delivery, vocal control, and the nerve to think on your feet.",
+      "framework": "Progression modeled on the Toastmasters Pathways education program (levels 1-5 across paths like Presentation Mastery), informed by the National Communication Association's speaking competencies.",
+      "sfSymbol": "mic",
+      "colorHex": "#FF3B30",
+      "keywords": ["gave a talk", "speech", "keynote", "presentation delivery", "presented to", "toastmasters", "table topics", "impromptu speaking", "ted talk", "lightning talk", "conference talk", "panel discussion", "moderated a panel", "webinar", "town hall", "audience", "stage fright", "stage presence", "podium", "vocal variety", "filler words", "eye contact", "body language", "gestures", "pacing", "articulation", "rhetoric", "persuasion", "debate", "elevator pitch", "speech outline", "opening hook", "q&a session", "emcee", "gave a toast", "eulogy", "teleprompter", "dry run of my talk", "slide delivery", "spoke in front of"]
+    },
+    {
+      "id": "visual-art-design",
+      "name": "Visual Art & Design",
+      "tagline": "Shape beauty with eye and hand",
+      "description": "Drawing, painting, illustration, photography, and digital design — training the eye and the hand together. Ranges from sketchbook fundamentals to polished visual identities and gallery-ready work.",
+      "framework": "Progression modeled on atelier and university foundation-year curricula (aligned with NASAD standards) plus O*NET competencies for fine artists and graphic designers; tool mastery benchmarked against Adobe Certified Professional tracks.",
+      "sfSymbol": "paintpalette",
+      "colorHex": "#FF2D55",
+      "keywords": ["sketch", "sketching", "drawing", "illustration", "figure drawing", "line art", "shading", "perspective drawing", "color theory", "composition study", "watercolor", "acrylic", "oil painting", "portrait", "still life", "digital art", "procreate", "photoshop", "illustrator", "figma", "wireframe", "mockup", "ui design", "ux design", "design system", "typography", "font pairing", "layout design", "logo design", "poster design", "vector art", "character design", "concept art", "moodboard", "3d modeling", "blender", "photography", "photo editing", "lightroom", "calligraphy", "sculpture", "ceramics", "gallery show"]
+    },
+    {
+      "id": "music",
+      "name": "Music",
+      "tagline": "Bend sound to your will",
+      "description": "Playing instruments, singing, writing songs, and producing tracks. Grows from first scales and chords to confident performance, composition, and studio-quality production.",
+      "framework": "Progression modeled on the ABRSM graded exam ladder (Grades 1-8 through diploma level) and the Royal Conservatory of Music certificate program, extended with modern production practice for DAW-based work.",
+      "sfSymbol": "music.note",
+      "colorHex": "#D63BB0",
+      "keywords": ["guitar", "piano", "violin", "drums", "bass guitar", "ukulele", "chord", "chord progression", "scales", "arpeggio", "strumming", "fingerpicking", "melody", "harmony", "music theory", "key signature", "time signature", "tempo", "metronome", "ear training", "sight-reading", "abrsm", "recital", "band practice", "jam session", "rehearsal", "gig", "setlist", "songwriting", "composed a song", "cover song", "transcribed a song", "singing", "vocals", "choir", "vocal warmup", "daw", "ableton", "logic pro", "midi", "synth", "beat making", "mixing a track", "mastering", "music production"]
+    },
+    {
+      "id": "writing",
+      "name": "Writing",
+      "tagline": "Weave worlds from words",
+      "description": "The craft of prose in every form: essays, fiction, journalism, copy, and the discipline of drafting and revising until it sings. Covers idea to outline to published piece.",
+      "framework": "Progression modeled on the Dreyfus model applied to craft stages used in MFA workshop pedagogy, benchmarked against O*NET/ESCO competencies for writers and authors and the CEFR written-production scales.",
+      "sfSymbol": "pencil.and.outline",
+      "colorHex": "#A2845E",
+      "keywords": ["essay", "blog post", "article draft", "first draft", "revision", "rewrote", "editing pass", "proofreading", "word count", "freewriting", "journaling", "novel", "short story", "chapter", "manuscript", "plot", "character arc", "dialogue", "prose", "narrative arc", "worldbuilding", "poetry", "poem", "memoir", "creative writing", "copywriting", "newsletter", "substack", "published an article", "op-ed", "byline", "query letter", "submission", "literary magazine", "screenplay", "screenwriting", "technical writing", "style guide", "nanowrimo", "ghostwriting", "story outline"]
+    },
+    {
+      "id": "leadership-management",
+      "name": "Leadership & Management",
+      "tagline": "Multiply yourself through others",
+      "description": "Leading teams and growing people: hiring, coaching, feedback, delegation, and steering groups through hard decisions. The skill of getting great work done through others rather than alone.",
+      "framework": "Progression modeled on the Center for Creative Leadership (CCL) development framework and the SHRM Body of Applied Skills and Knowledge, with practices drawn from Kouzes & Posner's Leadership Practices Inventory.",
+      "sfSymbol": "person.3",
+      "colorHex": "#EAB308",
+      "keywords": ["one-on-one", "1:1", "direct report", "performance review", "gave feedback", "difficult conversation", "delegation", "delegated", "hiring", "interviewed a candidate", "onboarded a new hire", "mentoring", "mentee", "coaching session", "conflict resolution", "team morale", "team building", "stakeholders", "stakeholder management", "cross-functional", "alignment", "prioritization", "okr", "kpi review", "headcount", "promotion case", "career ladder", "skip-level", "team offsite", "retrospective", "org chart", "org design", "servant leadership", "psychological safety", "employee engagement", "succession planning", "pip", "project management", "motivated the team", "culture building", "led the team"]
+    },
+    {
+      "id": "personal-finance",
+      "name": "Personal Finance",
+      "tagline": "Grow and guard your treasury",
+      "description": "Managing money with intent: budgeting, saving, investing, taxes, and long-term planning. Builds from tracking expenses to a confident, diversified financial strategy.",
+      "framework": "Progression modeled on the CFP Board's principal knowledge domains (the certified financial planner body of knowledge) and foundational topics from the CFA Program curriculum, scaled to personal practice.",
+      "sfSymbol": "dollarsign.circle",
+      "colorHex": "#34C759",
+      "keywords": ["budget", "budgeting", "expense tracking", "ynab", "savings rate", "emergency fund", "net worth", "compound interest", "401k", "ira", "roth ira", "hsa", "brokerage account", "index fund", "etf", "stocks", "bonds", "treasury bills", "dividend", "dollar-cost averaging", "rebalanced my portfolio", "asset allocation", "vanguard", "fidelity", "invested", "investment", "retirement planning", "financial independence", "fire number", "frugal", "debt payoff", "paid off debt", "credit score", "mortgage", "refinance", "tax return", "tax loss harvesting", "estate plan", "insurance policy", "crypto", "bitcoin"]
+    },
+    {
+      "id": "health-fitness",
+      "name": "Health & Fitness",
+      "tagline": "Level up strength and vitality",
+      "description": "Training the body and protecting your energy: strength, endurance, mobility, nutrition, sleep, and recovery. Progress compounds from first workouts to personal bests and durable habits.",
+      "framework": "Progression modeled on ACSM's Guidelines for Exercise Testing and Prescription and NSCA training principles, with activity targets anchored to WHO physical activity guidelines.",
+      "sfSymbol": "figure.run",
+      "colorHex": "#00C7BE",
+      "keywords": ["workout", "gym", "running", "5k", "10k", "half marathon", "marathon", "trail run", "deadlift", "squat", "bench press", "reps", "sets", "strength training", "hypertrophy", "resistance training", "cardio", "hiit", "crossfit", "peloton", "cycling", "swim", "yoga", "pilates", "stretching", "mobility work", "physical therapy", "rest day", "personal best", "vo2 max", "heart rate zone", "steps goal", "fitness tracker", "protein intake", "calories", "macros", "meal prep", "hydration", "sleep score", "meditation", "weight loss", "body fat"]
+    },
+    {
+      "id": "languages",
+      "name": "Language Learning",
+      "tagline": "Unlock new tongues, new worlds",
+      "description": "Learning to understand, speak, read, and write foreign languages. Advances from survival phrases to real conversations, native media, and certified proficiency.",
+      "framework": "Progression modeled on the CEFR proficiency ladder (A1-C2) and the ACTFL proficiency guidelines, with milestones tied to official exams such as JLPT, HSK, DELE, and DELF.",
+      "sfSymbol": "globe",
+      "colorHex": "#84CC16",
+      "keywords": ["vocabulary", "vocab list", "flashcards", "anki deck", "duolingo", "pimsleur", "italki", "cefr", "spanish", "french", "german", "italian", "portuguese", "japanese", "mandarin", "korean", "kanji", "hiragana", "katakana", "hanzi", "pinyin", "tones", "verb conjugation", "grammar drill", "sentence mining", "listening comprehension", "shadowing", "immersion", "language exchange", "tandem partner", "native speaker", "pronunciation", "fluency", "bilingual", "polyglot", "jlpt", "hsk", "dele", "delf", "ielts", "toefl", "translated", "watched with subtitles"]
+    }
+  ]
+}
