@@ -1,0 +1,214 @@
+import SwiftUI
+
+struct TodayView: View {
+    @Environment(AppStore.self) private var store
+
+    @State private var showComposer = false
+    @State private var pendingSuggestions: [SuggestedMilestone] = []
+    @State private var showSuggestions = false
+    @State private var lastGain: Int? = nil
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: Theme.cardSpacing) {
+                    StreakCard()
+                    composerButton
+                    journal
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 24)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Today")
+            .overlay(alignment: .top) { gainToast }
+            .sheet(isPresented: $showComposer) {
+                ComposerView { gained, suggestions in
+                    lastGain = gained
+                    pendingSuggestions = suggestions
+                    if !suggestions.isEmpty {
+                        showSuggestions = true
+                    }
+                    Task {
+                        try? await Task.sleep(for: .seconds(2.2))
+                        lastGain = nil
+                    }
+                }
+            }
+            .sheet(isPresented: $showSuggestions) {
+                MilestoneSuggestionsView(suggestions: pendingSuggestions)
+                    .presentationDetents([.medium, .large])
+            }
+            .sensoryFeedback(.success, trigger: lastGain) { _, new in new != nil }
+        }
+    }
+
+    private var composerButton: some View {
+        Button {
+            showComposer = true
+        } label: {
+            HStack {
+                Image(systemName: "plus.circle.fill")
+                    .font(.title2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.loggedToday ? "Log another accomplishment" : "What did you accomplish today?")
+                        .font(.headline)
+                    Text("A sentence is enough — your skills level up from it.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(16)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.12))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var journal: some View {
+        if store.data.entries.isEmpty {
+            ContentUnavailableView(
+                "Your log starts here",
+                systemImage: "book.closed",
+                description: Text("Record what you did today — building, practicing, pitching, playing — and watch the right skills grow.")
+            )
+            .padding(.top, 40)
+        } else {
+            ForEach(store.entriesByDay, id: \.day) { group in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(group.day.journalHeading)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 8)
+                    ForEach(group.entries) { entry in
+                        EntryRow(entry: entry)
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    store.deleteEntry(entry)
+                                } label: {
+                                    Label("Delete Entry", systemImage: "trash")
+                                }
+                            }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var gainToast: some View {
+        if let gain = lastGain, gain > 0 {
+            Text("+\(gain) XP")
+                .font(.stat(22))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .background(Capsule().fill(Color.accentColor))
+                .shadow(color: Color.accentColor.opacity(0.4), radius: 10, y: 4)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .padding(.top, 8)
+                .animation(Theme.rewardSpring, value: lastGain)
+        }
+    }
+}
+
+// MARK: - Streak
+
+struct StreakCard: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 28))
+                .foregroundStyle(store.currentStreak > 0 ? .orange : .secondary)
+                .symbolEffect(.pulse, options: .repeating, isActive: store.currentStreak > 0 && !store.loggedToday)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(streakLine)
+                    .font(.headline)
+                Text(subline)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if store.freezesBanked > 0 {
+                HStack(spacing: 3) {
+                    Image(systemName: "snowflake")
+                    Text("\(store.freezesBanked)")
+                        .fontWeight(.semibold)
+                }
+                .font(.subheadline)
+                .foregroundStyle(.cyan)
+                .accessibilityLabel("\(store.freezesBanked) streak freezes available")
+            }
+        }
+        .card()
+        .accessibilityElement(children: .combine)
+    }
+
+    private var streakLine: String {
+        store.currentStreak > 0 ? "\(store.currentStreak)-day streak" : "Start a streak"
+    }
+
+    private var subline: String {
+        if store.loggedToday {
+            return "Today is in the books. Nice work."
+        }
+        if store.currentStreak > 0 {
+            return "Log one thing today to keep it alive."
+        }
+        return "Log one accomplishment to light the flame."
+    }
+}
+
+// MARK: - Entry row
+
+struct EntryRow: View {
+    @Environment(AppStore.self) private var store
+    let entry: LogEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(entry.text)
+                .font(.body)
+                .lineLimit(4)
+            HStack {
+                if entry.awards.isEmpty {
+                    Text("Journal note")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(entry.awards) { award in
+                                if let domain = store.content.domain(id: award.domainId) {
+                                    AwardChip(domain: domain, xp: award.xp)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(minLength: 8)
+                Text(entry.date.formatted(date: .omitted, time: .shortened))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .card()
+    }
+}
+
+#Preview {
+    TodayView()
+        .environment(AppStore())
+}

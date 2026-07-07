@@ -1,0 +1,10 @@
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.DS_Store
+build/
+
+# Intermediate research-agent scratch output (curated into docs/ when final)
+research/
+undefined/

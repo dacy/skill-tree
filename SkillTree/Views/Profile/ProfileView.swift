@@ -1,0 +1,243 @@
+import SwiftUI
+
+/// The character sheet: who you are becoming, in numbers you earned.
+struct ProfileView: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: Theme.cardSpacing) {
+                    characterCard
+                    statsRow
+                    topSkills
+                    badgeWall
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 24)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("You")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    ShareLink(
+                        item: renderShareCard(),
+                        preview: SharePreview("My SkillTree", image: renderShareCard())
+                    ) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("Share your skill tree")
+                }
+            }
+        }
+    }
+
+    // MARK: - Sections
+
+    private var characterCard: some View {
+        let overallLevel = XPEngine.level(forXP: store.totalXP)
+
+        return VStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(
+                        (store.primaryDomain?.gradient)
+                            ?? LinearGradient(colors: [.gray, .gray.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    )
+                    .frame(width: 76, height: 76)
+                Text(initials)
+                    .font(.stat(28))
+                    .foregroundStyle(.white)
+            }
+            .glow(store.primaryDomain?.color ?? .gray, radius: 12, active: store.totalXP > 0)
+
+            Text(displayName)
+                .font(.title3.bold())
+
+            Text(classLine(overallLevel: overallLevel))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(store.primaryDomain?.color ?? .secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .card()
+    }
+
+    private var statsRow: some View {
+        HStack(spacing: Theme.cardSpacing) {
+            StatTile(value: store.totalXP.compactXP, label: "Total XP", symbol: "sparkles", tint: .indigo)
+            StatTile(value: "\(store.currentStreak)", label: "Day Streak", symbol: "flame.fill", tint: .orange)
+            StatTile(value: "\(store.data.completions.count)", label: "Milestones", symbol: "checkmark.seal.fill", tint: .teal)
+        }
+    }
+
+    @ViewBuilder
+    private var topSkills: some View {
+        let ranked = store.rankedDomains.prefix(6)
+        if !ranked.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Top Skills")
+                    .font(.headline)
+                let maxXP = max(ranked.first?.xp ?? 1, 1)
+                ForEach(Array(ranked), id: \.domain.id) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            SafeSymbol(name: item.domain.sfSymbol)
+                                .font(.caption)
+                                .foregroundStyle(item.domain.color)
+                            Text(item.domain.name)
+                                .font(.subheadline.weight(.medium))
+                            Spacer()
+                            Text("Lv \(store.level(for: item.domain.id))")
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .foregroundStyle(item.domain.color)
+                        }
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(item.domain.color.opacity(0.15))
+                                Capsule()
+                                    .fill(item.domain.gradient)
+                                    .frame(width: proxy.size.width * CGFloat(item.xp) / CGFloat(maxXP))
+                            }
+                        }
+                        .frame(height: 8)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card()
+        } else {
+            ContentUnavailableView(
+                "No skills yet",
+                systemImage: "circle.hexagongrid",
+                description: Text("Log your first accomplishment and your character sheet comes alive.")
+            )
+            .padding(.top, 24)
+        }
+    }
+
+    @ViewBuilder
+    private var badgeWall: some View {
+        let completions = store.data.completions.sorted { $0.date > $1.date }
+        if !completions.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Earned Milestones")
+                    .font(.headline)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 64))], spacing: 14) {
+                    ForEach(completions) { completion in
+                        if let (domain, milestone) = store.content.milestone(id: completion.milestoneId) {
+                            VStack(spacing: 5) {
+                                ZStack {
+                                    Circle()
+                                        .fill(domain.gradient)
+                                        .frame(width: 48, height: 48)
+                                    SafeSymbol(name: milestone.sfSymbol)
+                                        .font(.system(size: 20, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                }
+                                .glow(domain.color, radius: 6)
+                                Text(milestone.title)
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .accessibilityLabel("\(milestone.title), \(domain.name)")
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card()
+        }
+    }
+
+    // MARK: - Share card rendering
+
+    @MainActor
+    private func renderShareCard() -> Image {
+        let renderer = ImageRenderer(content: ShareCardView(data: shareData))
+        renderer.scale = 3
+        if let uiImage = renderer.uiImage {
+            return Image(uiImage: uiImage)
+        }
+        return Image(systemName: "square.and.arrow.up")
+    }
+
+    private var shareData: ShareCardData {
+        let top = store.rankedDomains.prefix(3).map { item in
+            ShareCardData.Skill(
+                name: item.domain.name,
+                sfSymbol: item.domain.sfSymbol,
+                color: item.domain.color,
+                level: store.level(for: item.domain.id),
+                rank: store.rank(for: item.domain)
+            )
+        }
+        let latest = store.data.completions
+            .sorted { $0.date > $1.date }
+            .prefix(2)
+            .compactMap { completion -> ShareCardData.Badge? in
+                guard let (domain, milestone) = store.content.milestone(id: completion.milestoneId) else { return nil }
+                return ShareCardData.Badge(title: milestone.title, sfSymbol: milestone.sfSymbol, color: domain.color)
+            }
+        return ShareCardData(
+            name: displayName,
+            classLine: classLine(overallLevel: XPEngine.level(forXP: store.totalXP)),
+            skillsActive: store.rankedDomains.count,
+            streak: store.currentStreak,
+            milestones: store.data.completions.count,
+            topSkills: Array(top),
+            latestBadges: Array(latest),
+            primaryColor: store.primaryDomain?.color ?? .indigo
+        )
+    }
+
+    // MARK: - Helpers
+
+    private var displayName: String {
+        store.data.profile.name.isEmpty ? "Adventurer" : store.data.profile.name
+    }
+
+    private var initials: String {
+        let parts = displayName.split(separator: " ").prefix(2)
+        return parts.map { String($0.prefix(1)).uppercased() }.joined()
+    }
+
+    private func classLine(overallLevel: Int) -> String {
+        if let primary = store.primaryDomain {
+            return "\(primary.name) · Level \(overallLevel)"
+        }
+        return "Unwritten · Level \(overallLevel)"
+    }
+}
+
+struct StatTile: View {
+    let value: String
+    let label: String
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: symbol)
+                .font(.subheadline)
+                .foregroundStyle(tint)
+            Text(value)
+                .font(.stat(20))
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .card()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label): \(value)")
+    }
+}
+
+#Preview {
+    ProfileView()
+        .environment(AppStore())
+}
