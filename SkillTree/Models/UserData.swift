@@ -45,19 +45,14 @@ struct UserData: Codable {
     var profile: UserProfile
     var entries: [LogEntry]
     var completions: [MilestoneCompletion]
-    /// Days (start-of-day) that a streak freeze already covered.
-    var frozenDays: [Date]
-    /// Unused streak freezes in the bank.
+    /// Display cache of unused streak freezes; recomputed from activity each
+    /// time the streak is refreshed, so it is never a source of truth.
     var freezesBanked: Int
-    /// Total freezes ever earned; used to grant one per week of streak without double-granting.
-    var freezesEarned: Int
 
     static let empty = UserData(
         profile: .new,
         entries: [],
         completions: [],
-        frozenDays: [],
-        freezesBanked: 0,
-        freezesEarned: 0
+        freezesBanked: 0
     )
 }
