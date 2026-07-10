@@ -3,6 +3,14 @@
 **Status:** Draft for review — supersedes `2026-07-09-rpg-tree-onboarding-llm-design.md`
 **Date:** 2026-07-10
 
+## Vision: the three pain points this product solves
+
+1. **See your own progression, by your own standards.** Growth is measured against categories and milestones the user chooses or authors — never someone else's curriculum, and never compared against other people. Self-comparison over time is the only comparison in the app.
+2. **People forget what they've done.** At year-end review or weekly update time, accomplishments have evaporated or live in a note that must be re-read and mined. The log captures effortlessly at the moment of doing; lenses and period reviews (§5) turn it into visualized progress and ready-made review material on demand.
+3. **Motivation through visible achievement, shareable for social effect.** XP, levels, rank titles, and claimed milestones make growth feel real; share cards and period-review cards let the user show earned progress outward — sharing as motivation, without leaderboards or rankings.
+
+Every design decision below serves at least one of these; anything that serves none of them is scope creep.
+
 ## The inversion
 
 V1 (and the previous spec) treats skill trees as fixed content that log entries feed. V2 inverts this:
@@ -90,16 +98,21 @@ Users can define their own categories and map their logs to them.
 
 ---
 
-## 5. Tags: lenses over facts
+## 5. Lenses over facts: tags × time
 
-Tags let the user slice their whole skill system by context — "show me my skill levels on work-related items."
+A **lens** is a read-time filter over facts — a tag, a time range, or both ("`#work`, this quarter"). Lenses power context slicing ("my skill levels on work items only") and the forget-nothing use case: weekly updates and year-end reviews generated from what was actually logged.
 
-**Rule: tags are lenses over facts, never properties of categories or trees.** A tag filter changes which facts a projection reads; it is not stored on categories, atoms, or generated structures.
+**Rule: lenses filter facts at read time; they are never properties of categories or trees.** A lens changes which facts a projection reads; nothing lens-related is stored on categories, atoms, or generated structures.
+
+Event sourcing makes time lenses exact for free: "my level on January 1" is simply the projection over facts dated before January 1, so progress deltas within any period are computed precisely, not approximated.
 
 - **Capture:** the composer gains a tag row — autocomplete over existing tags, freeform creation (`work`, `side-project`, `family`). Tags are editable later from the journal. Claims pick up tags at claim time (defaulted from the current filter context, editable).
-- **Scoped projections:** every projection accepts an optional tag filter: XP/levels/ranks over only the facts carrying that tag, computed on demand (entry counts are small; only the unfiltered default projection is cached).
-- **Scoped generation and discovery:** the Emerging section and "Make sense of my log" accept the same filter — clustering and suggestion run over only `#work` entries, so the trees proposed are work trees. Tree preview and assembly use the lens for frontier relevance. Materializing from a lens still stores a plain category — the lens is how you found it, not what it is.
-- **Reports:** a report surface (from Profile): pick a tag (or none = everything) → per-category level, rank, XP, and claim count computed through the lens, with tap-through to lens-scoped tree previews, rendered as a shareable summary card in the existing share-card style.
+- **Scoped projections:** every projection accepts an optional lens (tag and/or date range): XP/levels/ranks over only the matching facts, computed on demand (entry counts are small; only the unfiltered default projection is cached).
+- **Scoped generation and discovery:** the Emerging section and "Make sense of my log" accept the same lens — clustering and suggestion run over only `#work` entries, so the trees proposed are work trees. Tree preview and assembly use the lens for frontier relevance. Materializing from a lens still stores a plain category — the lens is how you found it, not what it is.
+- **Reviews & Reports:** a surface (from Profile) with two modes sharing one engine:
+  - **Report** — current standing through a lens: per-category level, rank, XP, and claim count ("my skill levels on `#work` items"), with tap-through to lens-scoped tree previews.
+  - **Period review** — the forget-nothing feature: pick a period (this week / month / quarter / year / custom, optionally × tag) and get a generated digest of what actually happened: entries logged, milestones claimed with their evidence, XP gained and **levels gained per category** (start-of-period vs end-of-period projections — exact, per the time-lens rule above), and categories that newly emerged. Built deterministically from facts — no LLM required; when the local model is available it can optionally draft a one-paragraph narrative summary for standups or self-reviews.
+  - Both render as shareable summary cards in the existing share-card style — earned progress, no comparison to anyone else.
 
 ---
 
@@ -143,7 +156,7 @@ Locked-node detail, claim-with-evidence flow, confetti, and share cards work as 
 
 ## 10. Testing
 
-- **Projection engine:** determinism (same facts + version → identical XP map), stamp-mismatch rebuild, re-score diff computation, tag-lens correctness (filtered facts only; lens never mutates cache), migration from V1 `UserData` (fixtures with entries + completions).
+- **Projection engine:** determinism (same facts + version → identical XP map), stamp-mismatch rebuild, re-score diff computation, lens correctness (tag and date-range filters, period-boundary deltas: level at period start/end computed from date-lensed projections; lens never mutates cache), migration from V1 `UserData` (fixtures with entries + completions).
 - **Generator:** claims always pinned; no-jitter (same inputs → identical tree); frontier rotation when facts change; topology invariants (acyclic, capstone spine, ≤4 nodes/tier); pool merging (KB ∪ user atoms, id collisions impossible by namespace).
 - **KB & authoring:** transform script output integrity (280 atoms, stable ids = V1 milestone ids, all categories complete); bundle-load test; atom-editor validation (tier/XP bounds); synthesized-atom validation rejects out-of-contract responses.
 - **Clustering/matching:** fixture entry sets → expected cluster/category matches, including user-defined categories (embedding calls mocked behind a protocol).
@@ -159,7 +172,7 @@ Each phase lands independently and leaves a working app:
 - **Phase A — Facts & projections core.** Data model + migration (tags, claims-as-snapshots, materialized/user categories, user atom pool), XP projection engine (keyword classifier) with tag lenses, zero-award capture with tag row, KB format + transform script. The app runs with template-assembled trees and no LLM.
 - **Phase B — Graph view & the loop.** RPG graph renderer (retargeted from the previous plan), the assembler, preview mode, Emerging section, embedding clustering + suggestions (tag-scoped), materialize flow, log-first onboarding.
 - **Phase C — On-device LLM.** Runtime integration per the carried-over research; classification + cluster naming; Settings section.
-- **Phase D — Authoring, assessment, reports.** Custom category creation, manual atom editor (incl. extending KB categories), per-category prior-experience checklists, tag-scoped reports with shareable summary card.
+- **Phase D — Authoring, assessment, reviews.** Custom category creation, manual atom editor (incl. extending KB categories), per-category prior-experience checklists, Reviews & Reports (lens reports + period reviews) with shareable summary cards.
 - **Phase E — Subscription & cloud synthesis.** StoreKit 2 gating, atom-synthesis client + validation + review UI + DEBUG mock, endpoint config, new-category proposal for unmatched clusters. Proxy backend is a separate follow-up project.
 
 ## Out of scope
