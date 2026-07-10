@@ -1,6 +1,6 @@
 # Design: RPG Skill Graph, Starting-Level Questionnaire, On-Device LLM Interpreter
 
-**Status:** Draft for review
+**Status:** Superseded by `2026-07-10-v2-evergreen-skill-trees-design.md` — the graph rendering design, LLM runtime research, and XP economy rules carry forward; static content-pack structure and the fixed-list questionnaire do not.
 **Date:** 2026-07-09
 **Scope:** Three features, designed together because they share touchpoints, but implemented as three independently landable phases.
 
