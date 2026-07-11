@@ -55,6 +55,7 @@ import Testing
     @Test func updateClaimTagsEditsAClaimInPlace() throws {
         let store = freshStore()
         let (categoryId, atom) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
+        store.materialize(category: try #require(store.effectiveCategories.first { $0.id == categoryId }))
         store.claim(atom: atom, categoryId: categoryId, evidence: "notebook link", tags: [])
         let claim = try #require(store.data.claims.first)
         store.updateClaimTags(claimId: claim.id, tags: ["Work"])
@@ -76,6 +77,7 @@ import Testing
     @Test func claimingAnAtomSnapshotsItsContent() throws {
         let store = freshStore()
         let (categoryId, atom) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
+        store.materialize(category: try #require(store.effectiveCategories.first { $0.id == categoryId }))
         store.claim(atom: atom, categoryId: categoryId, evidence: "notebook link", tags: ["Work"])
         let claim = try #require(store.data.claims.first)
         #expect(claim.origin == .knowledgeBase(atomId: "ai-engineering-t1-m1"))
@@ -89,14 +91,21 @@ import Testing
     @Test func duplicateAtomClaimsAreIgnored() throws {
         let store = freshStore()
         let (categoryId, atom) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
+        store.materialize(category: try #require(store.effectiveCategories.first { $0.id == categoryId }))
         store.claim(atom: atom, categoryId: categoryId, evidence: "first", tags: [])
         store.claim(atom: atom, categoryId: categoryId, evidence: "again", tags: [])
         #expect(store.data.claims.count == 1)
         #expect(store.data.claims.first?.evidence == "first")
     }
 
-    @Test func userAtomClaimGetsUserAtomOrigin() {
+    @Test func userAtomClaimGetsUserAtomOrigin() throws {
         let store = freshStore()
+        store.addUserCategory(UserCategory(
+            id: "user-woodworking", name: "Woodworking",
+            description: "Building furniture and objects from wood by hand.",
+            keywords: ["wood", "sawdust", "chisel"], sfSymbol: "hammer",
+            colorHex: "#AA7744", createdAt: .now))
+        store.materialize(category: try #require(store.effectiveCategories.first { $0.id == "user-woodworking" }))
         let atom = CapabilityAtom(
             id: "user-atom-1", title: "Build a box joint", detail: "d",
             evidencePrompt: "e", tier: 1, capstoneEligible: false, xp: 25,
@@ -111,6 +120,7 @@ import Testing
     @Test func completeMilestoneBridgesToAClaim() throws {
         let store = freshStore()
         let (domain, milestone) = try #require(store.content.milestone(id: "ai-engineering-t1-m1"))
+        store.materialize(category: try #require(store.effectiveCategories.first { $0.id == domain.id }))
         store.completeMilestone(milestone, in: domain, evidence: "shipped")
         #expect(store.isCompleted("ai-engineering-t1-m1"))
         #expect(store.completedMilestoneIds == ["ai-engineering-t1-m1"])
@@ -124,6 +134,7 @@ import Testing
     @Test func rankComesFromCapstoneClaimsOnly() throws {
         let store = freshStore()
         let domain = try #require(store.content.domain(id: "ai-engineering"))
+        store.materialize(category: try #require(store.effectiveCategories.first { $0.id == domain.id }))
         #expect(store.rank(for: domain) == "Unranked")
         // Non-capstone claims never grant a title.
         let (categoryId, m1) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
@@ -139,6 +150,7 @@ import Testing
     @Test func claimableTierFollowsV1RulesOverClaims() throws {
         let store = freshStore()
         let domain = try #require(store.content.domain(id: "ai-engineering"))
+        store.materialize(category: try #require(store.effectiveCategories.first { $0.id == domain.id }))
         #expect(store.claimableTier(for: domain) == 1)
         // 60% of 4 = 3 milestones including the capstone -> tier 2 opens.
         for id in ["ai-engineering-t1-m1", "ai-engineering-t1-m2", "ai-engineering-t1-m4"] {
@@ -164,6 +176,27 @@ import Testing
         #expect(!store.isMaterialized("music"))
         #expect(store.data.claims.count == 1)       // claims survive
         #expect(store.xp(for: "music") == atom.xp)  // so does projected XP
+    }
+
+    /// Defense-in-depth: whatever view path calls `claim(atom:...)`, the
+    /// store itself refuses to record a claim against a category the user
+    /// hasn't put on their board yet. `claim(snapshot:)` (migration's entry
+    /// point) is intentionally unguarded — this guard is scoped to the
+    /// atom-claiming entry point only.
+    @Test func claimAgainstUnmaterializedCategoryIsANoOp() throws {
+        let store = freshStore()
+        let (categoryId, atom) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
+        #expect(!store.isMaterialized(categoryId))
+
+        store.claim(atom: atom, categoryId: categoryId, evidence: "e", tags: [])
+        #expect(store.data.claims.isEmpty)
+        #expect(store.xp(for: categoryId) == 0)
+
+        let category = try #require(store.effectiveCategories.first { $0.id == categoryId })
+        store.materialize(category: category)
+        store.claim(atom: atom, categoryId: categoryId, evidence: "e", tags: [])
+        #expect(store.data.claims.count == 1)
+        #expect(store.xp(for: categoryId) == atom.xp)
     }
 
     @Test func userCategoryJoinsClassificationImmediately() {

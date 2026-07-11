@@ -45,6 +45,7 @@ import Testing
     @Test func claimingMovesTheFrontier() throws {
         let store = freshStore()
         let (categoryId, atom) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
+        store.materialize(category: try #require(store.effectiveCategories.first { $0.id == categoryId }))
         store.claim(atom: atom, categoryId: categoryId, evidence: "e", tags: [])
 
         let tree = try #require(store.tree(for: "ai-engineering"))
