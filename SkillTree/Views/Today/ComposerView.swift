@@ -14,22 +14,14 @@ struct ComposerView: View {
     var onLogged: (Int, [SuggestedMilestone]) -> Void
 
     @State private var text = ""
-    @State private var preview: [(categoryId: String, xp: Int)] = []
-    @State private var matchedKeywords: [String: [String]] = [:]
-    @State private var suggestions: [SuggestedMilestone] = []
     @State private var tags: [String] = []
     @State private var tagText = ""
-    @FocusState private var editorFocused: Bool
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    editor
-                    previewSection
-                    tagSection
-                }
-                .padding()
+                ComposerFields(text: $text, tags: $tags, tagText: $tagText)
+                    .padding()
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Log Accomplishment")
@@ -44,33 +36,78 @@ struct ComposerView: View {
                         .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .onChange(of: text) { _, newValue in
-                let result = CategoryClassifier.classify(newValue, categories: store.effectiveCategories)
-                preview = result.awards
-                matchedKeywords = result.matchedKeywords
-                suggestions = Classifier.classify(
-                    newValue,
-                    content: store.content,
-                    completedMilestoneIds: store.completedMilestoneIds
-                ).suggestions
-            }
-            .onAppear { editorFocused = true }
         }
     }
 
+    // MARK: - Save
+
+    private func saveEntry() {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        ComposerFields.commitPendingTag(&tagText, into: &tags)  // capture a tag typed but not yet committed
+        // Classify from the final text rather than trusting onChange state —
+        // programmatic text changes (e.g. some dictation paths) bypass onChange.
+        let awardedIds = Set(
+            CategoryClassifier.classify(trimmed, categories: store.effectiveCategories)
+                .awards.map(\.categoryId)
+        )
+        let relevant = Classifier.classify(
+            trimmed,
+            content: store.content,
+            completedMilestoneIds: store.completedMilestoneIds
+        ).suggestions.filter { awardedIds.contains($0.domain.id) }
+        let delta = store.addEntry(text: trimmed, tags: tags)
+        dismiss()
+        onLogged(delta, relevant)
+    }
+}
+
+/// Editor + live skill-preview chips + tag picker, shared between the sheet
+/// composer (`ComposerView`) and the log-first onboarding page — same
+/// behavior, no sheet chrome assumed. Purely presentational over `text`/
+/// `tags`/`tagText` bindings; classification here is a read-only preview and
+/// is recomputed independently at save time by whoever owns the bindings.
+struct ComposerFields: View {
+    @Environment(AppStore.self) private var store
+
+    @Binding var text: String
+    @Binding var tags: [String]
+    @Binding var tagText: String
+    var placeholder = "I rehearsed my conference talk twice and tightened the opening…"
+    var autofocus = true
+
+    @State private var preview: [(categoryId: String, xp: Int)] = []
+    @State private var matchedKeywords: [String: [String]] = [:]
+    @FocusState private var editorFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            editor
+            previewSection
+            tagSection
+        }
+        .onChange(of: text) { _, newValue in recomputePreview(newValue) }
+        .onAppear {
+            recomputePreview(text)
+            if autofocus { editorFocused = true }
+        }
+    }
+
+    private func recomputePreview(_ value: String) {
+        let result = CategoryClassifier.classify(value, categories: store.effectiveCategories)
+        preview = result.awards
+        matchedKeywords = result.matchedKeywords
+    }
+
     private var editor: some View {
-        TextField(
-            "I rehearsed my conference talk twice and tightened the opening…",
-            text: $text,
-            axis: .vertical
-        )
-        .lineLimit(4...10)
-        .focused($editorFocused)
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .fill(Color(.secondarySystemGroupedBackground))
-        )
+        TextField(placeholder, text: $text, axis: .vertical)
+            .lineLimit(4...10)
+            .focused($editorFocused)
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
+            )
     }
 
     // MARK: - Projection preview (read-only chips)
@@ -193,32 +230,17 @@ struct ComposerView: View {
     }
 
     private func commitTag() {
+        Self.commitPendingTag(&tagText, into: &tags)
+    }
+
+    /// Folds an in-progress tag fragment into `tags`, exactly as pressing
+    /// return on the tag field would. Both hosts call this right before they
+    /// persist, so a typed-but-uncommitted tag isn't silently dropped.
+    static func commitPendingTag(_ tagText: inout String, into tags: inout [String]) {
         let tag = tagText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         tagText = ""
         guard !tag.isEmpty, !tags.contains(tag) else { return }
         tags.append(tag)
-    }
-
-    // MARK: - Save
-
-    private func saveEntry() {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        commitTag()  // capture a tag typed but not yet committed
-        // Classify from the final text rather than trusting onChange state —
-        // programmatic text changes (e.g. some dictation paths) bypass onChange.
-        let awardedIds = Set(
-            CategoryClassifier.classify(trimmed, categories: store.effectiveCategories)
-                .awards.map(\.categoryId)
-        )
-        let relevant = Classifier.classify(
-            trimmed,
-            content: store.content,
-            completedMilestoneIds: store.completedMilestoneIds
-        ).suggestions.filter { awardedIds.contains($0.domain.id) }
-        let delta = store.addEntry(text: trimmed, tags: tags)
-        dismiss()
-        onLogged(delta, relevant)
     }
 }
 
@@ -247,4 +269,19 @@ private struct CategoryPreviewChip: View {
 #Preview {
     ComposerView { _, _ in }
         .environment(AppStore())
+}
+
+#Preview("ComposerFields (embedded, no sheet chrome)") {
+    struct Harness: View {
+        @State private var text = "Reviewed a pull request and paired on a tricky bug"
+        @State private var tags: [String] = []
+        @State private var tagText = ""
+        var body: some View {
+            ScrollView {
+                ComposerFields(text: $text, tags: $tags, tagText: $tagText)
+                    .padding()
+            }
+        }
+    }
+    return Harness().environment(AppStore())
 }
