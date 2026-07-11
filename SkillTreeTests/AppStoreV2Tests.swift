@@ -117,28 +117,42 @@ import Testing
 
     // MARK: V1 view bridge
 
-    @Test func completeMilestoneBridgesToAClaim() throws {
+    /// completeMilestone (V1 relic) is retired in V4; isCompleted,
+    /// completedMilestoneIds, and UserData.completions all survive it
+    /// (ProfileView/SkillGridView still use them) and need coverage against
+    /// a claim made through the plain claim(atom:) entry point instead.
+    @Test func isCompletedAndCompletedMilestoneIdsTrackClaimsMadeDirectly() throws {
         let store = freshStore()
         let (domain, milestone) = try #require(store.content.milestone(id: "ai-engineering-t1-m1"))
-        store.materialize(category: try #require(store.effectiveCategories.first { $0.id == domain.id }))
-        store.completeMilestone(milestone, in: domain, evidence: "shipped")
+        let (categoryId, atom) = try #require(store.kb.atom(id: milestone.id))
+        store.materialize(category: try #require(store.effectiveCategories.first { $0.id == categoryId }))
+        store.claim(atom: atom, categoryId: categoryId, evidence: "shipped", tags: [])
         #expect(store.isCompleted("ai-engineering-t1-m1"))
         #expect(store.completedMilestoneIds == ["ai-engineering-t1-m1"])
-        let completion = try #require(store.completion(for: "ai-engineering-t1-m1"))
+        let completion = try #require(store.data.completions.first)
         #expect(completion.evidence == "shipped")
-        #expect(completion.domainId == "ai-engineering")
+        #expect(completion.domainId == domain.id)
         #expect(completion.xp == 100)
         #expect(store.data.completions.count == 1)
     }
 
-    @Test func completeMilestoneMaterializesTheDomainFirst() throws {
-        // The V1 suggestion path can point at any domain; an explicit claim
-        // through it puts the domain on the board rather than being silently
-        // dropped by the materialization guard on claim(atom:).
+    /// completeMilestone used to materialize an unmaterialized domain before
+    /// claiming through it, since the V1 suggestion path can point at any
+    /// domain and an unguarded claim would be silently dropped by the
+    /// materialization guard on claim(atom:). That two-step contract now
+    /// lives in MilestoneSuggestionsView.select() (materialize on suggestion
+    /// tap, then open ClaimDetailView with previewMode: false) rather than
+    /// in a single store call — this pins the store-level half of it: the
+    /// exact sequence the view performs produces the same end state
+    /// completeMilestone used to guarantee.
+    @Test func materializeThenClaimPutsAnUnmaterializedDomainOnTheBoardFirst() throws {
         let store = freshStore()
         let (domain, milestone) = try #require(store.content.milestone(id: "music-t1-m1"))
-        #expect(!store.isMaterialized(domain.id))
-        store.completeMilestone(milestone, in: domain, evidence: "recital video")
+        let (categoryId, atom) = try #require(store.kb.atom(id: milestone.id))
+        #expect(!store.isMaterialized(categoryId))
+        let category = try #require(store.effectiveCategories.first { $0.id == categoryId })
+        store.materialize(category: category)
+        store.claim(atom: atom, categoryId: categoryId, evidence: "recital video", tags: [])
         #expect(store.isMaterialized(domain.id))
         #expect(store.data.claims.count == 1)
         #expect(store.data.claims.first?.origin == .knowledgeBase(atomId: "music-t1-m1"))
@@ -160,17 +174,21 @@ import Testing
         #expect(store.rankName(categoryId: "ai-engineering") == "Novice")
     }
 
+    /// claimableTier(for:) (V1 relic) is retired in V4 along with SkillTreeView,
+    /// its only caller; completedMilestoneIds survives (ComposerView still
+    /// feeds it to Classifier.classify), so this pins the same V1-tier-rules-
+    /// over-claims behavior directly against XPEngine.claimableTier.
     @Test func claimableTierFollowsV1RulesOverClaims() throws {
         let store = freshStore()
         let domain = try #require(store.content.domain(id: "ai-engineering"))
         store.materialize(category: try #require(store.effectiveCategories.first { $0.id == domain.id }))
-        #expect(store.claimableTier(for: domain) == 1)
+        #expect(XPEngine.claimableTier(domain: domain, completedIds: store.completedMilestoneIds) == 1)
         // 60% of 4 = 3 milestones including the capstone -> tier 2 opens.
         for id in ["ai-engineering-t1-m1", "ai-engineering-t1-m2", "ai-engineering-t1-m4"] {
             let (categoryId, atom) = try #require(store.kb.atom(id: id))
             store.claim(atom: atom, categoryId: categoryId, evidence: "e", tags: [])
         }
-        #expect(store.claimableTier(for: domain) == 2)
+        #expect(XPEngine.claimableTier(domain: domain, completedIds: store.completedMilestoneIds) == 2)
     }
 
     // MARK: Categories

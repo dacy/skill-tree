@@ -2,11 +2,14 @@ import Foundation
 
 // MARK: - V1 view compatibility (Phase A shim)
 //
-// The V1 tree views (SkillTreeView, SkillGridView, MilestoneDetailView,
-// ProfileView, MilestoneSuggestionsView) render bundled SkillContent and speak
-// milestone ids. Phase B replaces them with the generated-graph views; until
-// then this bridge derives their entire vocabulary from claims, so the views
-// ship unchanged on top of V2 facts.
+// Originally fronted the V1 tree views (SkillTreeView, SkillGridView,
+// MilestoneDetailView, ProfileView, MilestoneSuggestionsView), deriving their
+// entire vocabulary from claims so those views could ship unchanged on top of
+// V2 facts. Task V4 retired SkillTreeView and MilestoneDetailView along with
+// the members only they used (completeMilestone, completion(for:),
+// claimableTier(for:), focusDomains) — MilestoneSuggestionsView now opens the
+// generated-graph claim flow (ClaimDetailView) directly. What remains here is
+// still load-bearing for ProfileView, SkillGridView, and ShareCardView.
 
 /// V1 view-facing shape. Derived from claims; never persisted.
 struct MilestoneCompletion: Hashable, Identifiable {
@@ -43,32 +46,6 @@ extension AppStore {
         claimedAtomIds.contains(milestoneId)
     }
 
-    func completion(for milestoneId: String) -> MilestoneCompletion? {
-        data.completions.first { $0.milestoneId == milestoneId }
-    }
-
-    /// V1 claim flow, bridged: the milestone's KB atom (identity id mapping)
-    /// becomes a claim snapshot. This path predates the materialize ceremony
-    /// (suggestions can point at any domain), so an explicit claim first puts
-    /// the domain on the board — otherwise the materialization guard on
-    /// claim(atom:) would silently drop it while the view celebrates.
-    /// V4 retires this path together with the V1 views.
-    func completeMilestone(_ milestone: Milestone, in domain: SkillDomain, evidence: String) {
-        guard !isCompleted(milestone.id),
-              let (categoryId, atom) = kb.atom(id: milestone.id) else { return }
-        if !isMaterialized(categoryId),
-           let category = effectiveCategories.first(where: { $0.id == categoryId }) {
-            materialize(category: category)
-        }
-        claim(atom: atom, categoryId: categoryId, evidence: evidence, tags: [])
-    }
-
-    /// Existing tier rules (60% + capstone) over the claim-derived completion
-    /// set — the V1 rule reimplemented over claims, as Phase A requires.
-    func claimableTier(for domain: SkillDomain) -> Int {
-        XPEngine.claimableTier(domain: domain, completedIds: completedMilestoneIds)
-    }
-
     /// Rank in a domain from claims alone: the name of the highest tier with
     /// a claimed capstone. Never XP.
     func rank(for domain: SkillDomain) -> String {
@@ -85,9 +62,5 @@ extension AppStore {
 
     var primaryDomain: SkillDomain? {
         rankedDomains.first?.domain
-    }
-
-    var focusDomains: [SkillDomain] {
-        data.profile.focusDomainIds.compactMap { content.domain(id: $0) }
     }
 }
