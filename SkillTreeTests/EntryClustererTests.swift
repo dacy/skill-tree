@@ -83,6 +83,26 @@ struct MockEmbedding: SentenceEmbedding {
         }
     }
 
+    @Test func clusterThresholdIsPinnedNearItsBoundary() {
+        // Brackets similarityThreshold (0.75): cosine([1,0],[0.8,0.6]) = 0.8
+        // must merge, cosine([1,0],[0.6,0.8]) = 0.6 must split — so silent
+        // drift of the constant in either direction fails this test.
+        let boundaryVectors: [String: [Float]] = [
+            "anchor entry": [1, 0],
+            "just similar enough": [0.8, 0.6],
+            "not quite similar": [0.6, 0.8],
+        ]
+        let merged = EntryClusterer.clusters(
+            entries: [entry("anchor entry", day: 1), entry("just similar enough", day: 2)],
+            embedding: MockEmbedding(vectors: boundaryVectors), lens: .all)
+        #expect(merged.count == 1)
+
+        let split = EntryClusterer.clusters(
+            entries: [entry("anchor entry", day: 1), entry("not quite similar", day: 2)],
+            embedding: MockEmbedding(vectors: boundaryVectors), lens: .all)
+        #expect(split.count == 2)
+    }
+
     @Test func cosineHandlesDegenerateInput() {
         #expect(EntryClusterer.cosine([], []) == 0)
         #expect(EntryClusterer.cosine([1, 0], [1]) == 0)
@@ -144,6 +164,27 @@ struct MockEmbedding: SentenceEmbedding {
         #expect(suggestions.map(\.category.id) == ["user-music", "user-cooking"])
         #expect(suggestions[0].entryIds == [entries[0].id, entries[1].id])
         #expect(suggestions[1].entryIds == [entries[2].id])
+    }
+
+    @Test func matchThresholdIsPinnedNearItsBoundary() {
+        // Brackets matchThreshold (0.6): unit-vector anchors at cosine 0.65
+        // (must match) and 0.55 (must drop) against a [1, 0] centroid.
+        let close = category("user-close", name: "Close", anchorText: "close anchor")
+        let far = category("user-far", name: "Far", anchorText: "far anchor")
+        let embedding = MockEmbedding(vectors: [
+            "practiced guitar scales": [1, 0],
+            "close anchor": [0.65, 0.7599342],
+            "far anchor": [0.55, 0.8351646],
+        ])
+        let both = SuggestionEngine.suggestions(
+            entries: [entry("practiced guitar scales", day: 1)],
+            categories: [close, far], embedding: embedding, lens: .all)
+        #expect(both.map(\.category.id) == ["user-close"])
+
+        let farOnly = SuggestionEngine.suggestions(
+            entries: [entry("practiced guitar scales", day: 1)],
+            categories: [far], embedding: embedding, lens: .all)
+        #expect(farOnly.isEmpty)
     }
 
     @Test func clustersBelowTheThresholdAreDropped() {
