@@ -80,6 +80,23 @@ enum XPProjector {
         return xp
     }
 
+    /// categoryId -> number of lens-included entries the classifier maps to
+    /// it. Powers the Emerging section's "detected in N entries" line.
+    static func entryCounts(
+        entries: [LogEntry],
+        categories: [CategoryDescriptor],
+        classifier: (String, [CategoryDescriptor]) -> [String: Int] = CategoryClassifier.awardMap,
+        lens: Lens = .all
+    ) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for entry in entries where lens.includes(date: entry.date, tags: entry.tags) {
+            for categoryId in classifier(entry.text, categories).keys {
+                counts[categoryId, default: 0] += 1
+            }
+        }
+        return counts
+    }
+
     /// Per-category XP movement between two projections, for the re-score
     /// summary. Zero deltas dropped; largest absolute movement first, ties by id.
     static func rescoreDiff(old: [String: Int], new: [String: Int]) -> [RescoreDelta] {
