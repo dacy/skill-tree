@@ -5,6 +5,16 @@ import SwiftUI
 /// categories it surfaced to materialize onto the board. There is no
 /// disconnected "choose your domains" step — the picks on page 3 come
 /// straight from what page 2 actually logged.
+///
+/// Steps are gated by an explicit `switch step` container, not `TabView`
+/// paging — there is deliberately no swipe gesture and no Back button
+/// anywhere in this flow (forward-only). That's what makes it impossible to
+/// swipe past the log-first gate into page 3, and impossible to swipe back
+/// to a still-populated composer and re-log the same text as a duplicate
+/// entry. `logFirstEntry()` also clears its own fields after a successful
+/// save as defense in depth, in case a future revision adds a Back
+/// affordance — but the primary guarantee here is that no such affordance
+/// exists yet.
 struct OnboardingView: View {
     @Environment(AppStore.self) private var store
 
@@ -15,8 +25,16 @@ struct OnboardingView: View {
     @State private var logText = ""
     @State private var logTags: [String] = []
     @State private var logTagText = ""
+    @State private var lastLogGain: Int?
 
-    // Page 3 — emerging categories materialized so far (forward-only picks).
+    // Page 3 — emerging categories, snapshotted once when the log save
+    // advances `step` to 2. `store.emergingCategories(lens:)` is a live,
+    // materialized-filtered query — rendering straight from it would make a
+    // card vanish the instant `pick()` materializes it. Rendering from a
+    // frozen snapshot instead, with `isSelected` derived from `pickedIds`,
+    // keeps a tapped row in place showing its checkmark (forward-only picks,
+    // no dematerialize UI).
+    @State private var emergingSnapshot: [(category: CategoryDescriptor, xp: Int, entryCount: Int)] = []
     @State private var pickedIds: Set<String> = []
 
     /// `initialStep` only exists to seed previews at step 2 or 3 without
@@ -27,17 +45,24 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack {
-            TabView(selection: $step) {
-                welcome.tag(0)
-                firstLog.tag(1)
-                emergingPicks.tag(2)
+            stepDots
+
+            ZStack {
+                switch step {
+                case 0:
+                    welcome.transition(.push(from: .trailing))
+                case 1:
+                    firstLog.transition(.push(from: .trailing))
+                default:
+                    emergingPicks.transition(.push(from: .trailing))
+                }
             }
-            .tabViewStyle(.page(indexDisplayMode: .always))
-            .indexViewStyle(.page(backgroundDisplayMode: .always))
+            .clipped()
 
             // Step 1's own "Log it" button is the only way forward from that
             // page — the outer button only ever advances step 0 or finishes
             // onboarding at step 2, so it hides while the log page is up.
+            // There is no corresponding Back button anywhere in this flow.
             if step != 1 {
                 Button {
                     advance()
@@ -53,6 +78,38 @@ struct OnboardingView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
+        .overlay(alignment: .top) { logToast }
+        .sensoryFeedback(.success, trigger: lastLogGain) { _, new in new != nil }
+    }
+
+    /// Purely decorative three-dot progress echo of the old page-control feel
+    /// — not a navigation control, so it carries no accessibility affordance.
+    private var stepDots: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<3) { index in
+                Circle()
+                    .fill(index == step ? Color.accentColor : Color(.tertiaryLabel))
+                    .frame(width: index == step ? 8 : 6, height: index == step ? 8 : 6)
+            }
+        }
+        .padding(.top, 12)
+        .animation(Theme.gentleSpring, value: step)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var logToast: some View {
+        if let gain = lastLogGain, gain > 0 {
+            Text("+\(gain) XP")
+                .font(.stat(22))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .background(Capsule().fill(Color.accentColor))
+                .shadow(color: Color.accentColor.opacity(0.4), radius: 10, y: 4)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .padding(.top, 8)
+        }
     }
 
     private func advance() {
@@ -125,15 +182,32 @@ struct OnboardingView: View {
         let trimmed = logText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         ComposerFields.commitPendingTag(&logTagText, into: &logTags)
-        store.addEntry(text: trimmed, tags: logTags)
-        withAnimation(Theme.rewardSpring) { step = 2 }
+        let gained = store.addEntry(text: trimmed, tags: logTags)
+
+        // Clear the composer's fields now that the entry is saved — defense
+        // in depth, so nothing can ever re-save this text as a second entry
+        // even if a future revision adds a Back affordance. Today there's no
+        // way to navigate back here at all (forward-only, no swipe, no Back
+        // button), which is the primary guard.
+        logText = ""
+        logTags = []
+        logTagText = ""
+
+        // Snapshot once, right as we leave page 2 — see the type's doc
+        // comment for why this can't be a live query.
+        emergingSnapshot = store.emergingCategories(lens: .all)
+
+        withAnimation(Theme.rewardSpring) {
+            lastLogGain = gained
+            step = 2
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(2.2))
+            withAnimation(Theme.rewardSpring) { lastLogGain = nil }
+        }
     }
 
     // MARK: - Page 3: emerging picks
-
-    private var emerging: [(category: CategoryDescriptor, xp: Int, entryCount: Int)] {
-        store.emergingCategories(lens: .all)
-    }
 
     private var emergingPicks: some View {
         ScrollView {
@@ -148,11 +222,11 @@ struct OnboardingView: View {
                 TextField("Your name (optional)", text: $name)
                     .textFieldStyle(.roundedBorder)
 
-                if emerging.isEmpty {
+                if emergingSnapshot.isEmpty {
                     emptyEmergingHint
                 } else {
                     VStack(spacing: 8) {
-                        ForEach(emerging, id: \.category.id) { item in
+                        ForEach(emergingSnapshot, id: \.category.id) { item in
                             EmergingPickCard(
                                 category: item.category,
                                 xp: item.xp,
@@ -167,6 +241,15 @@ struct OnboardingView: View {
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 12)
+        }
+        // Backstop for previews/entry points that land on step 2 without
+        // going through `logFirstEntry()` (e.g. `initialStep: 2`). Guarded
+        // by emptiness so it never overwrites — and never re-hides — a
+        // snapshot already taken at transition time.
+        .onAppear {
+            if emergingSnapshot.isEmpty {
+                emergingSnapshot = store.emergingCategories(lens: .all)
+            }
         }
     }
 
