@@ -62,6 +62,11 @@ import Testing
         store.addEntry(text: "must not clobber the V1 file", tags: [])
         #expect(try Data(contentsOf: url) == Data(MigrationTests.legacyJSON.utf8))
         #expect(!FileManager.default.fileExists(atPath: AppStore.backupURL(for: url).path))
+        // ALL persistence is suspended: the projection cache (written by both
+        // init and every mutation on a healthy launch) must not appear either.
+        #expect(!FileManager.default.fileExists(
+            atPath: AppStore.projectionCacheURL(for: url).path))
+        #expect(store.isPersistenceSuspended)
 
         // The next launch with a healthy KB migrates normally.
         let healthy = AppStore(

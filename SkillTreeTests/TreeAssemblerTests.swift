@@ -127,6 +127,53 @@ import Testing
         #expect(occurrences.first?.isClaimed == true)
     }
 
+    @Test func thinPoolsThreadAcrossEmptyRenderedTiers() {
+        // Pool has no tier-3/4 atoms; a stray tier-4 claim forces frontier
+        // tiers 3–5, so tier 3 renders empty. Edges must fall back to the
+        // nearest earlier non-empty tier instead of vanishing at the gap.
+        let thinPool = pool.filter { $0.tier == 1 || $0.tier == 5 }
+        let claims = [claim(atomId: "t1-a", tier: 1, daysAgo: 1), claim(atomId: nil, tier: 4)]
+        let tree = TreeAssembler.assemble(
+            category: category, pool: thinPool, claims: claims, recentEntries: [])
+
+        #expect(tree.tiers == [1, 4, 5])
+        let ids = Set(tree.nodes.map(\.id))
+        for edge in tree.edges {
+            #expect(ids.contains(edge.fromId) && ids.contains(edge.toId))
+        }
+        // Above the first rendered tier, no regular is left an orphan root.
+        for tier in tree.tiers.dropFirst() {
+            for node in tree.nodes(atTier: tier) where node.slot != TreeAssembler.capstoneSlot {
+                #expect(!tree.prerequisites(of: node).isEmpty, "\(node.id) has no prerequisite")
+            }
+        }
+    }
+
+    @Test func twoCapstoneClaimsInOneTierBothRender() {
+        let claims = [
+            claim(atomId: "t1-cap", tier: 1, isCapstone: true, daysAgo: 2),
+            claim(atomId: nil, tier: 1, isCapstone: true, daysAgo: 1),
+        ]
+        let tree = assemble(claims: claims)
+        #expect(tree.nodes.filter { $0.isClaimed && $0.isCapstone }.count == 2)
+        // The earliest claimed capstone takes the spine slot; the second
+        // keeps its capstone flag in a regular slot. Slots stay unique.
+        let tierOne = tree.nodes(atTier: 1)
+        #expect(tierOne.first { $0.slot == TreeAssembler.capstoneSlot }?.id == "t1-cap")
+        #expect(Set(tierOne.map(\.slot)).count == tierOne.count)
+    }
+
+    @Test func moreThanFourClaimsInATierAllRender() {
+        let claims = ["t1-a", "t1-b", "t1-c", "t1-d"].enumerated().map {
+            claim(atomId: $1, tier: 1, daysAgo: 5 - $0)
+        } + [claim(atomId: nil, tier: 1)]
+        let tree = assemble(claims: claims)
+        let tierOne = tree.nodes(atTier: 1)
+        // The 4-node cap bounds frontier fill only — claims are never dropped.
+        #expect(tierOne.filter(\.isClaimed).count == 5)
+        #expect(Set(tierOne.map(\.slot)).count == tierOne.count)
+    }
+
     @Test func claimedCapstoneIsPreferredForTheSpineSlot() {
         let claims = [claim(atomId: "t1-cap", tier: 1, isCapstone: true)]
         let tree = assemble(claims: claims)

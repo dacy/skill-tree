@@ -18,9 +18,15 @@ final class AppStore {
     private let fileURL: URL
     /// True when a V1 file was found but the knowledge base failed to load:
     /// migrating then would degrade every completion to a synthesized claim.
-    /// The store runs empty and read-only for this launch (saves are blocked
-    /// so the V1 file survives) and migration retries next launch.
+    /// For this launch ALL persistence is suspended — the data file and the
+    /// projection cache are never written, so the V1 file survives intact —
+    /// and migration retries next launch. In-memory mutations still work but
+    /// are discarded; `isPersistenceSuspended` lets the UI say so.
     private let migrationDeferred: Bool
+
+    /// Surfaced so views can warn that this session's changes won't be kept
+    /// (only ever true in the deferred-migration case above).
+    var isPersistenceSuspended: Bool { migrationDeferred }
 
     /// `fileURL` is injectable so tests can point the store at a throwaway
     /// file instead of the app's Documents directory; production callers
@@ -77,7 +83,7 @@ final class AppStore {
                 self.pendingRescoreSummary = nil
             }
             self.projection = fresh
-            Self.saveProjection(fresh, to: cacheURL)
+            if !migrationDeferred { Self.saveProjection(fresh, to: cacheURL) }
         }
 
         if loaded.didMigrate { save() }
@@ -284,6 +290,7 @@ final class AppStore {
             categorySetHash: XPProjector.categorySetHash(ids: categories.map(\.id)),
             xpByCategory: XPProjector.compute(
                 entries: data.entries, claims: data.claims, categories: categories))
+        guard !migrationDeferred else { return }
         Self.saveProjection(projection, to: Self.projectionCacheURL(for: fileURL))
     }
 

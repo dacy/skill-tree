@@ -270,7 +270,13 @@ enum TreeAssembler {
             let regulars = tierNodes.filter { $0.slot != capstoneSlot }
 
             if index > 0 {
-                let previous = nodesByTier[renderedTiers[index - 1]] ?? []
+                // Source from the nearest earlier rendered tier that has
+                // nodes — a frontier tier can render empty when the pool is
+                // thin (user-authored categories), and edges must not vanish
+                // across the gap.
+                let previous = renderedTiers[..<index].reversed()
+                    .compactMap { nodesByTier[$0] }
+                    .first { !$0.isEmpty } ?? []
                 let previousCapstone = previous.first { $0.slot == capstoneSlot }
                 let previousRegulars = previous.filter { $0.slot != capstoneSlot }
 
