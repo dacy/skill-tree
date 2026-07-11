@@ -40,7 +40,31 @@ struct TodayView: View {
                     .presentationDetents([.medium, .large])
             }
             .sensoryFeedback(.success, trigger: lastGain) { _, new in new != nil }
+            .alert("Your history was re-scored", isPresented: rescorePresented) {
+                Button("OK") { store.clearRescoreSummary() }
+            } message: {
+                Text(rescoreMessage)
+            }
         }
+    }
+
+    /// Presents the one-time re-score summary after a migration or
+    /// classifier/category-set upgrade rebuilt the XP projection.
+    private var rescorePresented: Binding<Bool> {
+        Binding(
+            get: { store.pendingRescoreSummary != nil },
+            set: { if !$0 { store.clearRescoreSummary() } }
+        )
+    }
+
+    private var rescoreMessage: String {
+        let lines = (store.pendingRescoreSummary ?? []).map { delta in
+            let name = store.effectiveCategories.first { $0.id == delta.categoryId }?.name
+                ?? delta.categoryId
+            return "\(delta.delta > 0 ? "+" : "")\(delta.delta) XP in \(name)"
+        }
+        return (["Skill scoring was upgraded, so your log was re-scored:"] + lines)
+            .joined(separator: "\n")
     }
 
     private var composerButton: some View {
