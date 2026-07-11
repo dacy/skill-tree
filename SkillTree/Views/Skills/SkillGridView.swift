@@ -1,8 +1,11 @@
 import SwiftUI
 
-/// All skill domains as a two-column grid of cards, focus skills first.
+/// All skill domains as a two-column grid of cards, focus skills first,
+/// plus an Emerging section for categories the log has detected but the
+/// user hasn't materialized onto the board yet.
 struct SkillGridView: View {
     @Environment(AppStore.self) private var store
+    @State private var lensTag: String?
 
     private var orderedDomains: [SkillDomain] {
         let focus = store.data.profile.focusDomainIds
@@ -15,18 +18,39 @@ struct SkillGridView: View {
         }
     }
 
+    private var lens: Lens { lensTag.map { Lens(tag: $0) } ?? .all }
+
+    private var emerging: [(category: CategoryDescriptor, xp: Int, entryCount: Int)] {
+        store.emergingCategories(lens: lens)
+    }
+
+    /// Whether anything has emerged under *any* lens — gates the whole
+    /// Emerging block (chips, header, rows). A tag filter that narrows the
+    /// *current* list to zero still leaves the chip row up (see
+    /// `emergingSection`), so a filter choice never strands the user with
+    /// no way back to "All".
+    private var hasAnyEmerging: Bool {
+        !store.emergingCategories(lens: .all).isEmpty
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(
-                    columns: [GridItem(.flexible()), GridItem(.flexible())],
-                    spacing: Theme.cardSpacing
-                ) {
-                    ForEach(orderedDomains) { domain in
-                        NavigationLink(value: domain.id) {
-                            DomainCard(domain: domain)
+                VStack(spacing: 24) {
+                    LazyVGrid(
+                        columns: [GridItem(.flexible()), GridItem(.flexible())],
+                        spacing: Theme.cardSpacing
+                    ) {
+                        ForEach(orderedDomains) { domain in
+                            NavigationLink(value: domain.id) {
+                                DomainCard(domain: domain)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
+                    }
+
+                    if hasAnyEmerging {
+                        emergingSection
                     }
                 }
                 .padding(.horizontal)
@@ -37,14 +61,54 @@ struct SkillGridView: View {
             .navigationDestination(for: String.self) { domainId in
                 // V1 relic gone from the grid: every card now opens the
                 // generated graph. Unmaterialized categories (domains the
-                // user hasn't put on their board yet) open read-only —
-                // claims and history already exist as facts and light up
-                // the moment the category is materialized (Task V2).
+                // user hasn't put on their board yet, including emerging
+                // rows below — they're unmaterialized by definition) open
+                // in preview: claims and history already exist as facts and
+                // light up the moment the category is materialized.
                 if let category = store.effectiveCategories.first(where: { $0.id == domainId }) {
                     SkillGraphView(category: category, previewMode: !store.isMaterialized(domainId))
                 }
             }
         }
+    }
+
+    // MARK: Emerging
+
+    @ViewBuilder
+    private var emergingSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            tagFilterRow
+
+            Text("Emerging — detected in your log")
+                .font(.headline)
+
+            if emerging.isEmpty {
+                Text("Nothing emerging under this tag yet")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(emerging, id: \.category.id) { item in
+                        NavigationLink(value: item.category.id) {
+                            EmergingRow(category: item.category, xp: item.xp, entryCount: item.entryCount)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private var tagFilterRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                TagFilterChip(title: "All", isSelected: lensTag == nil) { lensTag = nil }
+                ForEach(store.allTags, id: \.self) { tag in
+                    TagFilterChip(title: tag, isSelected: lensTag == tag) { lensTag = tag }
+                }
+            }
+        }
+        .scrollClipDisabled()
     }
 }
 
@@ -105,7 +169,101 @@ struct DomainCard: View {
     }
 }
 
+// MARK: - Emerging row
+
+/// One detected-but-unmaterialized category: symbol, name, projected level
+/// and XP, and how many log entries drove the detection.
+struct EmergingRow: View {
+    let category: CategoryDescriptor
+    let xp: Int
+    let entryCount: Int
+
+    var body: some View {
+        let level = XPEngine.level(forXP: xp)
+        let entryWord = entryCount == 1 ? "entry" : "entries"
+
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(category.gradient)
+                    .frame(width: 40, height: 40)
+                SafeSymbol(name: category.sfSymbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(category.name)
+                    .font(.subheadline.weight(.semibold))
+                Text("Level \(level) · \(xp) XP · seen in \(entryCount) \(entryWord)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Tag filter chip
+
+/// Selectable pill for the Emerging lens row. Same capsule fill/stroke
+/// language as `SelectableChip` (Chips.swift), generalized from a domain
+/// to a plain tag string since the lens filters by tag, not by domain.
+private struct TagFilterChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    private var label: String { title == "All" ? title : "#\(title)" }
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                .background(
+                    Capsule().fill(isSelected ? Color.accentColor.opacity(0.15) : Color(.tertiarySystemFill))
+                )
+                .overlay(
+                    Capsule().strokeBorder(
+                        isSelected ? Color.accentColor.opacity(0.5) : .clear,
+                        lineWidth: 1
+                    )
+                )
+        }
+        .buttonStyle(.plain)
+        .animation(Theme.gentleSpring, value: isSelected)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+// MARK: - Previews
+
 #Preview {
     SkillGridView()
         .environment(AppStore())
+}
+
+#Preview("With emerging categories") {
+    let store = AppStore(fileURL: FileManager.default.temporaryDirectory
+        .appendingPathComponent("preview-skillgrid-emerging-\(UUID().uuidString).json"))
+    store.addEntry(
+        text: "Wrote a system prompt for our RAG agent and fixed a hallucination",
+        tags: ["work"])
+    store.addEntry(
+        text: "Refactored the backend and reviewed a pull request from my teammate",
+        tags: ["side-project"])
+    return SkillGridView().environment(store)
 }

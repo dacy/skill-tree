@@ -91,9 +91,18 @@ private struct EdgeShape: Shape {
 struct SkillGraphView: View {
     @Environment(AppStore.self) private var store
     let category: CategoryDescriptor
-    var previewMode: Bool = false
 
+    /// Seeded from the initializer, then flipped off in place the moment
+    /// `materialize()` succeeds — no re-navigation needed, the same sheet
+    /// stays open with claiming now allowed.
+    @State private var previewMode: Bool
     @State private var selectedNode: TreeNode?
+    @State private var justMaterialized = false
+
+    init(category: CategoryDescriptor, previewMode: Bool = false) {
+        self.category = category
+        self._previewMode = State(initialValue: previewMode)
+    }
 
     private var tree: GeneratedTree? { store.tree(for: category.id) }
 
@@ -101,6 +110,11 @@ struct SkillGraphView: View {
         VStack(spacing: 12) {
             header
                 .padding(.horizontal)
+
+            if previewMode {
+                previewBanner
+                    .padding(.horizontal)
+            }
 
             if let tree, !tree.nodes.isEmpty {
                 ZoomPanContainer(contentSize: GraphGeometry.contentSize(for: tree)) {
@@ -113,6 +127,20 @@ struct SkillGraphView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(category.name)
         .navigationBarTitleDisplayMode(.inline)
+        // Any previewed category with a resolvable tree gets the CTA — this
+        // is the only path that restores claiming for a migrated user's
+        // unmaterialized domains, so it can't be scoped to Emerging rows.
+        .safeAreaInset(edge: .bottom) {
+            if previewMode, tree != nil {
+                materializeButton
+            }
+        }
+        .overlay {
+            if justMaterialized {
+                ConfettiBurst(color: category.color)
+            }
+        }
+        .sensoryFeedback(.success, trigger: justMaterialized) { _, new in new }
         .sheet(item: $selectedNode) { node in
             if let tree {
                 NavigationStack {
@@ -120,6 +148,49 @@ struct SkillGraphView: View {
                 }
                 .presentationDetents([.medium, .large])
             }
+        }
+    }
+
+    // MARK: Preview / materialize
+
+    private var previewBanner: some View {
+        Label("Preview — nothing is saved by looking", systemImage: "eye.fill")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
+            )
+    }
+
+    private var materializeButton: some View {
+        let xp = store.xp(for: category.id)
+        let level = XPEngine.level(forXP: xp)
+        return Button {
+            materialize()
+        } label: {
+            Label("Materialize — start at Level \(level) with \(xp) XP", systemImage: "sparkles")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(category.color)
+        .padding()
+        .background(.bar)
+    }
+
+    private func materialize() {
+        store.materialize(category: category)
+        withAnimation(Theme.rewardSpring) {
+            previewMode = false
+            justMaterialized = true
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            justMaterialized = false
         }
     }
 
