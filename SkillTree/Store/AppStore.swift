@@ -9,22 +9,28 @@ final class AppStore {
     let content: SkillContent
     private(set) var data: UserData
     private(set) var currentStreak: Int = 0
+    private let fileURL: URL
 
-    init(content: SkillContent = ContentLibrary.shared) {
+    /// `fileURL` is injectable so tests can point the store at a throwaway
+    /// file instead of the app's Documents directory; production callers
+    /// pass nothing and get the standard location.
+    init(content: SkillContent = ContentLibrary.shared, fileURL: URL? = nil) {
         self.content = content
-        self.data = Self.loadData() ?? .empty
+        let url = fileURL ?? Self.defaultFileURL
+        self.fileURL = url
+        self.data = Self.loadData(from: url) ?? .empty
         refreshStreak()
     }
 
     // MARK: - Persistence
 
-    private static var fileURL: URL {
+    private static var defaultFileURL: URL {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return dir.appendingPathComponent("skilltree-user-data.json")
     }
 
-    private static func loadData() -> UserData? {
-        guard let raw = try? Data(contentsOf: fileURL) else { return nil }
+    private static func loadData(from url: URL) -> UserData? {
+        guard let raw = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try? decoder.decode(UserData.self, from: raw)
@@ -35,7 +41,7 @@ final class AppStore {
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let raw = try? encoder.encode(data) else { return }
-        try? raw.write(to: Self.fileURL, options: .atomic)
+        try? raw.write(to: fileURL, options: .atomic)
     }
 
     // MARK: - Mutations
