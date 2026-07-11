@@ -48,10 +48,18 @@ extension AppStore {
     }
 
     /// V1 claim flow, bridged: the milestone's KB atom (identity id mapping)
-    /// becomes a claim snapshot.
+    /// becomes a claim snapshot. This path predates the materialize ceremony
+    /// (suggestions can point at any domain), so an explicit claim first puts
+    /// the domain on the board — otherwise the materialization guard on
+    /// claim(atom:) would silently drop it while the view celebrates.
+    /// V4 retires this path together with the V1 views.
     func completeMilestone(_ milestone: Milestone, in domain: SkillDomain, evidence: String) {
         guard !isCompleted(milestone.id),
               let (categoryId, atom) = kb.atom(id: milestone.id) else { return }
+        if !isMaterialized(categoryId),
+           let category = effectiveCategories.first(where: { $0.id == categoryId }) {
+            materialize(category: category)
+        }
         claim(atom: atom, categoryId: categoryId, evidence: evidence, tags: [])
     }
 

@@ -131,6 +131,19 @@ import Testing
         #expect(store.data.completions.count == 1)
     }
 
+    @Test func completeMilestoneMaterializesTheDomainFirst() throws {
+        // The V1 suggestion path can point at any domain; an explicit claim
+        // through it puts the domain on the board rather than being silently
+        // dropped by the materialization guard on claim(atom:).
+        let store = freshStore()
+        let (domain, milestone) = try #require(store.content.milestone(id: "music-t1-m1"))
+        #expect(!store.isMaterialized(domain.id))
+        store.completeMilestone(milestone, in: domain, evidence: "recital video")
+        #expect(store.isMaterialized(domain.id))
+        #expect(store.data.claims.count == 1)
+        #expect(store.data.claims.first?.origin == .knowledgeBase(atomId: "music-t1-m1"))
+    }
+
     @Test func rankComesFromCapstoneClaimsOnly() throws {
         let store = freshStore()
         let domain = try #require(store.content.domain(id: "ai-engineering"))

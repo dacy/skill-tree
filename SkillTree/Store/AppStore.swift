@@ -339,8 +339,9 @@ final class AppStore {
     /// stays renderable forever, whatever happens to the atom pool.
     /// Defense-in-depth: refuses categories the user hasn't materialized
     /// onto their board, whatever view path called this. `claim(snapshot:)`
-    /// stays unguarded — migration replays snapshots before materialization
-    /// facts exist for them.
+    /// stays unguarded — snapshot ingestion is a trusted internal path
+    /// (migration-shaped data, and later phases that pre-date
+    /// materialization facts) and must not be materialization-gated.
     func claim(atom: CapabilityAtom, categoryId: String, evidence: String, tags: [String], date: Date = .now) {
         guard isMaterialized(categoryId) else { return }
         let origin: ClaimOrigin = kb.atom(id: atom.id) != nil

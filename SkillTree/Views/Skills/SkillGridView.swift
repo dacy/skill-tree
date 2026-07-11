@@ -1,21 +1,24 @@
 import SwiftUI
 
-/// All skill domains as a two-column grid of cards, focus skills first,
-/// plus an Emerging section for categories the log has detected but the
-/// user hasn't materialized onto the board yet.
+/// The board: materialized skills as a two-column grid of cards, focus
+/// skills first, plus an Emerging section for categories the log has
+/// detected but the user hasn't materialized onto the board yet (spec §6 —
+/// a category appears in exactly one of the two places, never both).
 struct SkillGridView: View {
     @Environment(AppStore.self) private var store
     @State private var lensTag: String?
 
     private var orderedDomains: [SkillDomain] {
         let focus = store.data.profile.focusDomainIds
-        return store.content.domains.sorted { a, b in
-            let fa = focus.contains(a.id), fb = focus.contains(b.id)
-            if fa != fb { return fa }
-            let xa = store.xp(for: a.id), xb = store.xp(for: b.id)
-            if xa != xb { return xa > xb }
-            return a.name < b.name
-        }
+        return store.content.domains
+            .filter { store.isMaterialized($0.id) }
+            .sorted { a, b in
+                let fa = focus.contains(a.id), fb = focus.contains(b.id)
+                if fa != fb { return fa }
+                let xa = store.xp(for: a.id), xb = store.xp(for: b.id)
+                if xa != xb { return xa > xb }
+                return a.name < b.name
+            }
     }
 
     private var lens: Lens { lensTag.map { Lens(tag: $0) } ?? .all }
@@ -37,15 +40,31 @@ struct SkillGridView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
-                    LazyVGrid(
-                        columns: [GridItem(.flexible()), GridItem(.flexible())],
-                        spacing: Theme.cardSpacing
-                    ) {
-                        ForEach(orderedDomains) { domain in
-                            NavigationLink(value: domain.id) {
-                                DomainCard(domain: domain)
+                    if orderedDomains.isEmpty {
+                        VStack(spacing: 6) {
+                            Image(systemName: "circle.hexagongrid")
+                                .font(.title2)
+                                .foregroundStyle(.tertiary)
+                            Text("Your board is empty")
+                                .font(.subheadline.weight(.semibold))
+                            Text("Log what you do, then materialize a skill from Emerging below.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 28)
+                    } else {
+                        LazyVGrid(
+                            columns: [GridItem(.flexible()), GridItem(.flexible())],
+                            spacing: Theme.cardSpacing
+                        ) {
+                            ForEach(orderedDomains) { domain in
+                                NavigationLink(value: domain.id) {
+                                    DomainCard(domain: domain)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
 
