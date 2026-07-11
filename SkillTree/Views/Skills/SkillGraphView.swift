@@ -1,0 +1,425 @@
+import SwiftUI
+
+// MARK: - Graph geometry (pure, unit-tested)
+
+/// Deterministic content-space layout for a `GeneratedTree`: node centers and
+/// the canvas size that fits them. `tier` parameters throughout are the
+/// node's *index* within `tree.tiers` (ascending, gap-compact) — never the
+/// raw tier value — so a tree that only renders tiers {1, 4, 5} still stacks
+/// its three rows with no dead space between them. Pure function of its
+/// inputs: no view state, fully unit-testable (see GraphGeometryTests).
+enum GraphGeometry {
+    static let leadingMargin: CGFloat = 40
+    static let topMargin: CGFloat = 60
+    static let slotSpacing: CGFloat = 150
+    static let tierSpacing: CGFloat = 170
+    /// Half of the 110pt node hit area — nodes are centered within their cell
+    /// so bands, edges, and buttons all agree on the same point.
+    static let nodeHalfExtent: CGFloat = 55
+    static let trailingMargin: CGFloat = 40
+    static let bottomMargin: CGFloat = 40
+
+    /// Content-space center of the node at (tier index, slot).
+    static func position(tier: Int, slot: Int) -> CGPoint {
+        CGPoint(
+            x: leadingMargin + CGFloat(slot) * slotSpacing + nodeHalfExtent,
+            y: topMargin + CGFloat(tier) * tierSpacing + nodeHalfExtent
+        )
+    }
+
+    /// The content-space size that fits every node of `tree`, trailing
+    /// margins included. An empty tree still gets a small, positive size so
+    /// `ZoomPanContainer` never divides by zero.
+    static func contentSize(for tree: GeneratedTree) -> CGSize {
+        guard !tree.nodes.isEmpty else {
+            return CGSize(width: leadingMargin + trailingMargin, height: topMargin + bottomMargin)
+        }
+        let tierIndex = tierIndices(for: tree)
+        let maxSlot = tree.nodes.map(\.slot).max() ?? 0
+        let maxTierIndex = tree.nodes.compactMap { tierIndex[$0.tier] }.max() ?? 0
+        let farthest = position(tier: maxTierIndex, slot: maxSlot)
+        return CGSize(
+            width: farthest.x + nodeHalfExtent + trailingMargin,
+            height: farthest.y + nodeHalfExtent + bottomMargin
+        )
+    }
+
+    /// Shared tier-value -> row-index mapping, so tier bands, edges, and
+    /// nodes all place the same tier on the same row.
+    static func tierIndices(for tree: GeneratedTree) -> [Int: Int] {
+        Dictionary(uniqueKeysWithValues: tree.tiers.enumerated().map { ($1, $0) })
+    }
+}
+
+// MARK: - Edges (salvaged verbatim)
+
+/// Salvaged verbatim from docs/superpowers/plans/2026-07-09-rpg-skill-graph.md
+/// (lines 1476–1503), dry-run verified by that plan's author.
+private struct EdgeShape: Shape {
+    let from: CGPoint
+    let to: CGPoint
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: from)
+        if abs(to.y - from.y) < 1 {
+            // Same-row edge (tier-1 capstone): bow beneath the row so it
+            // doesn't slice through the nodes sitting between the endpoints.
+            let dip: CGFloat = 64
+            path.addCurve(
+                to: to,
+                control1: CGPoint(x: from.x, y: from.y + dip),
+                control2: CGPoint(x: to.x, y: to.y + dip)
+            )
+        } else {
+            let bend = (to.y - from.y) * 0.45
+            path.addCurve(
+                to: to,
+                control1: CGPoint(x: from.x, y: from.y + bend),
+                control2: CGPoint(x: to.x, y: to.y - bend)
+            )
+        }
+        return path
+    }
+}
+
+// MARK: - Graph canvas
+
+/// Renders the generated tree for one category: a zoomable web of tier bands,
+/// prerequisite edges, and node buttons. Never re-derives unlock/tree logic —
+/// everything comes from `store.tree(for:)` and `GeneratedTree`'s own helpers.
+struct SkillGraphView: View {
+    @Environment(AppStore.self) private var store
+    let category: CategoryDescriptor
+    var previewMode: Bool = false
+
+    @State private var selectedNode: TreeNode?
+
+    private var tree: GeneratedTree? { store.tree(for: category.id) }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            header
+                .padding(.horizontal)
+
+            if let tree, !tree.nodes.isEmpty {
+                ZoomPanContainer(contentSize: GraphGeometry.contentSize(for: tree)) {
+                    canvas(tree: tree)
+                }
+            } else {
+                emptyState
+            }
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(category.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $selectedNode) { node in
+            if let tree {
+                NavigationStack {
+                    ClaimDetailView(category: category, node: node, tree: tree, previewMode: previewMode)
+                }
+                .presentationDetents([.medium, .large])
+            }
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        let xp = store.xp(for: category.id)
+        let progress = XPEngine.levelProgress(forXP: xp)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(category.gradient)
+                        .frame(width: 64, height: 64)
+                    SafeSymbol(name: category.sfSymbol)
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .glow(category.color, radius: 10, active: xp > 0)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(category.name)
+                        .font(.subheadline.weight(.semibold))
+                    Text("Level \(progress.level) · \(store.rankName(categoryId: category.id))")
+                        .font(.caption)
+                        .foregroundStyle(category.color)
+                        .fontWeight(.medium)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                ProgressView(value: progress.fraction)
+                    .tint(category.color)
+                Text("\(progress.earnedInLevel) / \(progress.neededForNext) XP to level \(progress.level + 1)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .card()
+    }
+
+    // MARK: Empty state
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "sparkles")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+            Text("No milestones here yet — add your own or keep logging")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(32)
+    }
+
+    // MARK: Canvas
+
+    private func canvas(tree: GeneratedTree) -> some View {
+        let size = GraphGeometry.contentSize(for: tree)
+        let tierIndex = GraphGeometry.tierIndices(for: tree)
+
+        return ZStack(alignment: .topLeading) {
+            tierBands(tree: tree, tierIndex: tierIndex, width: size.width)
+            edgeLayer(tree: tree, tierIndex: tierIndex)
+            nodeLayer(tree: tree, tierIndex: tierIndex)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    private func tierBands(tree: GeneratedTree, tierIndex: [Int: Int], width: CGFloat) -> some View {
+        ForEach(tree.tiers, id: \.self) { tierValue in
+            let index = tierIndex[tierValue] ?? 0
+            let rowTop = GraphGeometry.topMargin + CGFloat(index) * GraphGeometry.tierSpacing
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                    .fill(
+                        index.isMultiple(of: 2)
+                            ? Color(.secondarySystemGroupedBackground).opacity(0.5)
+                            : Color.clear
+                    )
+                Text(tierName(tierValue).uppercased())
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .padding(10)
+            }
+            .frame(width: max(width - 8, 0), height: max(GraphGeometry.tierSpacing - 8, 0))
+            .position(x: width / 2, y: rowTop + GraphGeometry.tierSpacing / 2)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func tierName(_ tierValue: Int) -> String {
+        guard (1...store.content.tierNames.count).contains(tierValue) else { return "Tier \(tierValue)" }
+        return store.content.tierNames[tierValue - 1]
+    }
+
+    private func edgeLayer(tree: GeneratedTree, tierIndex: [Int: Int]) -> some View {
+        ForEach(tree.edges, id: \.self) { edge in
+            edgeView(edge, tree: tree, tierIndex: tierIndex)
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func edgeView(_ edge: TreeEdge, tree: GeneratedTree, tierIndex: [Int: Int]) -> some View {
+        if let from = tree.node(id: edge.fromId), let to = tree.node(id: edge.toId),
+           let fromIndex = tierIndex[from.tier], let toIndex = tierIndex[to.tier] {
+            EdgeShape(
+                from: GraphGeometry.position(tier: fromIndex, slot: from.slot),
+                to: GraphGeometry.position(tier: toIndex, slot: to.slot)
+            )
+            .stroke(edgeColor(target: to, tree: tree), lineWidth: 2)
+        }
+    }
+
+    /// Gray when the target is still locked; the category color at half
+    /// opacity once it unlocks (which — since unlock requires every
+    /// prerequisite claimed — implies this edge's source is claimed too);
+    /// full color once the target itself is also claimed.
+    private func edgeColor(target: TreeNode, tree: GeneratedTree) -> Color {
+        guard tree.isUnlocked(target) else { return Color(.separator) }
+        return target.isClaimed ? category.color : category.color.opacity(0.5)
+    }
+
+    private func nodeLayer(tree: GeneratedTree, tierIndex: [Int: Int]) -> some View {
+        let ordered = tree.tiers.flatMap { tree.nodes(atTier: $0) }
+        return ForEach(Array(ordered.enumerated()), id: \.element.id) { index, node in
+            if let idx = tierIndex[node.tier] {
+                let button = GraphNodeButton(
+                    node: node,
+                    category: category,
+                    isUnlocked: tree.isUnlocked(node),
+                    prerequisiteTitles: tree.prerequisites(of: node).map(\.title)
+                ) {
+                    selectedNode = node
+                }
+                let point = GraphGeometry.position(tier: idx, slot: node.slot)
+                // The button's own frame is taller than its circle (title
+                // and tags render below), so `.position` — which centers
+                // the whole button — must be nudged down by the same
+                // amount the circle sits above the button's vertical
+                // center. Otherwise the circle drifts off the point edges
+                // are drawn to, and edges visibly miss the node.
+                button
+                    .position(x: point.x, y: point.y + button.circleCenterOffset)
+                    // Tier-by-tier, slot order — also the VoiceOver order.
+                    .accessibilitySortPriority(Double(ordered.count - index))
+            }
+        }
+    }
+}
+
+// MARK: - Node button
+
+private struct GraphNodeButton: View {
+    let node: TreeNode
+    let category: CategoryDescriptor
+    let isUnlocked: Bool
+    let prerequisiteTitles: [String]
+    let action: () -> Void
+
+    /// The spine slot, not `node.isCapstone`: a second claimed capstone
+    /// renders in a regular slot with the flag still true.
+    private var isSpine: Bool { node.slot == TreeAssembler.capstoneSlot }
+    private var diameter: CGFloat { isSpine ? 64 : 54 }
+
+    /// Total button height, top-aligned: circle first, then capstone/XP tags,
+    /// then a 2-line title. Comfortably fits the tallest combination
+    /// (capstone chip + 2-line title under the 64pt circle).
+    static let frameHeight: CGFloat = 150
+    /// Distance from the circle's own center down to the whole button's
+    /// center — added to the target y so the *circle*, not the taller
+    /// button, lands exactly on the geometry point edges are drawn to.
+    var circleCenterOffset: CGFloat { (Self.frameHeight - diameter) / 2 }
+
+    private enum VisualState { case claimed, unlocked, locked }
+    private var visualState: VisualState {
+        if node.isClaimed { return .claimed }
+        return isUnlocked ? .unlocked : .locked
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                circle
+                if isSpine {
+                    Text("CAPSTONE")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(category.color)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(category.color.opacity(0.12)))
+                }
+                if visualState == .unlocked {
+                    Text("+\(node.xp) XP")
+                        .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(category.color)
+                }
+                Text(node.title)
+                    .font(.caption)
+                    .foregroundStyle(visualState == .locked ? .secondary : .primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(width: 110, height: Self.frameHeight, alignment: .top)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(voiceOverLabel)
+    }
+
+    private var circle: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    visualState == .claimed
+                        ? AnyShapeStyle(category.gradient)
+                        : AnyShapeStyle(Color(.secondarySystemGroupedBackground))
+                )
+            Circle()
+                .strokeBorder(borderColor, lineWidth: visualState == .unlocked ? 2 : 1.5)
+            symbol
+        }
+        .frame(width: diameter, height: diameter)
+        .opacity(visualState == .locked ? 0.55 : 1)
+        .glow(category.color, radius: isSpine ? 12 : 8, active: visualState == .claimed)
+        // Slow, gentle "available" pulse — opacity only, never motion that
+        // would fight Reduce Motion the way a scale pulse would.
+        .phaseAnimator([1.0, 0.55]) { view, pulse in
+            view.opacity(visualState == .unlocked ? pulse : 1)
+        } animation: { _ in
+            .easeInOut(duration: 1.6)
+        }
+    }
+
+    private var borderColor: Color {
+        switch visualState {
+        case .claimed: return .clear
+        case .unlocked: return category.color
+        case .locked: return Color(.separator)
+        }
+    }
+
+    @ViewBuilder private var symbol: some View {
+        switch visualState {
+        case .locked:
+            Image(systemName: "lock.fill")
+                .font(.system(size: isSpine ? 18 : 15, weight: .semibold))
+                .foregroundStyle(.secondary)
+        case .claimed:
+            SafeSymbol(name: category.sfSymbol)
+                .font(.system(size: isSpine ? 24 : 19, weight: .semibold))
+                .foregroundStyle(.white)
+        case .unlocked:
+            EmptyView()
+        }
+    }
+
+    private var voiceOverLabel: String {
+        let base = "\(node.title), \(node.xp) XP"
+        switch visualState {
+        case .claimed: return base + ", claimed"
+        case .unlocked: return base + ", available"
+        case .locked:
+            let requirement = prerequisiteTitles.isEmpty
+                ? ""
+                : " — requires \(prerequisiteTitles.joined(separator: ", "))"
+            return base + ", locked" + requirement
+        }
+    }
+}
+
+// MARK: - Previews
+
+#Preview("Materialized category") {
+    let store = AppStore(fileURL: FileManager.default.temporaryDirectory
+        .appendingPathComponent("preview-skillgraph-\(UUID().uuidString).json"))
+    return Group {
+        if let category = store.effectiveCategories.first {
+            NavigationStack {
+                SkillGraphView(category: category)
+            }
+            .environment(store)
+        }
+    }
+}
+
+#Preview("Preview mode (unmaterialized)") {
+    let store = AppStore(fileURL: FileManager.default.temporaryDirectory
+        .appendingPathComponent("preview-skillgraph-preview-\(UUID().uuidString).json"))
+    return Group {
+        if let category = store.effectiveCategories.first {
+            NavigationStack {
+                SkillGraphView(category: category, previewMode: true)
+            }
+            .environment(store)
+        }
+    }
+}

@@ -35,8 +35,13 @@ struct SkillGridView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Skills")
             .navigationDestination(for: String.self) { domainId in
-                if let domain = store.content.domain(id: domainId) {
-                    SkillTreeView(domain: domain)
+                // V1 relic gone from the grid: every card now opens the
+                // generated graph. Unmaterialized categories (domains the
+                // user hasn't put on their board yet) open read-only —
+                // claims and history already exist as facts and light up
+                // the moment the category is materialized (Task V2).
+                if let category = store.effectiveCategories.first(where: { $0.id == domainId }) {
+                    SkillGraphView(category: category, previewMode: !store.isMaterialized(domainId))
                 }
             }
         }
