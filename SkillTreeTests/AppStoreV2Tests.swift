@@ -136,15 +136,6 @@ import Testing
         #expect(store.data.completions.count == 1)
     }
 
-    /// completeMilestone used to materialize an unmaterialized domain before
-    /// claiming through it, since the V1 suggestion path can point at any
-    /// domain and an unguarded claim would be silently dropped by the
-    /// materialization guard on claim(atom:). That two-step contract now
-    /// lives in MilestoneSuggestionsView.select() (materialize on suggestion
-    /// tap, then open ClaimDetailView with previewMode: false) rather than
-    /// in a single store call — this pins the store-level half of it: the
-    /// exact sequence the view performs produces the same end state
-    /// completeMilestone used to guarantee.
     /// `claimMaterializingIfNeeded` is the explicit-claim path (suggestion
     /// flow's "Mark as Achieved"): a confirmed claim materializes an
     /// unmaterialized category and claims atomically. The plain `claim(atom:
