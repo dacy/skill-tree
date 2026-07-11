@@ -1,3 +1,4 @@
+> **Superseded by 2026-07-11-phase-b-views.md** (renderer/gesture code salvaged from Tasks 5–6 of this file; everything else obsolete).
 > **STALE — do not execute.** Written against the superseded 2026-07-09 spec. Phase B of the V2 spec will reuse the graph renderer/gesture tasks; unlock semantics, content-pack edges, and static prereqs are obsolete.
 
 # RPG Skill Graph Implementation Plan
