@@ -93,6 +93,15 @@ final class AppStore {
             .appendingPathComponent("\(stem)-v1.backup.json")
     }
 
+    /// `skilltree-user-data.json` -> `skilltree-user-data-unreadable.backup.json`,
+    /// next to the data file — for bytes that decode as neither V2 nor legacy
+    /// V1, so the next save can never silently overwrite them.
+    static func unreadableBackupURL(for fileURL: URL) -> URL {
+        let stem = fileURL.deletingPathExtension().lastPathComponent
+        return fileURL.deletingLastPathComponent()
+            .appendingPathComponent("\(stem)-unreadable.backup.json")
+    }
+
     /// `skilltree-user-data.json` -> `skilltree-user-data-projection.json`.
     static func projectionCacheURL(for fileURL: URL) -> URL {
         let stem = fileURL.deletingPathExtension().lastPathComponent
@@ -115,6 +124,8 @@ final class AppStore {
 
     /// Loads V2 data, or migrates a V1 file in place (writing an untouched
     /// backup of the original bytes first — the original file is never lost).
+    /// Bytes that decode as neither are backed up as unreadable and the store
+    /// starts empty, so the next save can't silently discard them.
     private static func load(
         from url: URL, kb: KnowledgeBase
     ) -> (data: UserData, migratedOldEntryXP: [String: Int]?, didMigrate: Bool) {
@@ -140,6 +151,9 @@ final class AppStore {
             )
             return (migrated, result.oldEntryXP, true)
         }
+        // Undecodable as V2 or legacy V1: back up the original bytes before
+        // starting fresh, so the next save can't silently overwrite them.
+        try? raw.write(to: unreadableBackupURL(for: url), options: .atomic)
         return (.empty, nil, false)
     }
 

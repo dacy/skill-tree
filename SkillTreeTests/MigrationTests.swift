@@ -38,7 +38,7 @@ import Testing
           "domainId" : "ai-engineering",
           "evidence" : "Here is the notebook link",
           "milestoneId" : "ai-engineering-t1-m1",
-          "xp" : 100
+          "xp" : 120
         },
         {
           "date" : "2026-02-04T18:00:00Z",
@@ -78,7 +78,7 @@ import Testing
         #expect(claim.title == "Get your first response from an LLM API")
         #expect(claim.tier == 1)
         #expect(claim.isCapstone == false)
-        #expect(claim.xp == 100)
+        #expect(claim.xp == 120)
         #expect(claim.evidence == "Here is the notebook link")
         #expect(claim.tags.isEmpty)
         #expect(claim.origin == .knowledgeBase(atomId: "ai-engineering-t1-m1"))

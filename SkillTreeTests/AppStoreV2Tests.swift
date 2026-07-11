@@ -225,15 +225,32 @@ import Testing
         // Stored 36 + 15 awards vs fresh projection 36 -> visible -15.
         #expect(store.pendingRescoreSummary == [RescoreDelta(categoryId: "software-engineering", delta: -15)])
 
-        // Claim XP carried over: 100 (known atom) + 77 (synthesized).
-        #expect(store.xp(for: "ai-engineering") == 36 + 100)
+        // Claim XP carried over: 120 (known atom, stored xp, not the atom's
+        // current 100) + 77 (synthesized).
+        #expect(store.xp(for: "ai-engineering") == 36 + 120)
         #expect(store.xp(for: "music") == 77)
 
         // Second launch: already v2, stamped cache matches, no re-score.
         let relaunched = freshStore(url: url)
         #expect(relaunched.data.schemaVersion == 2)
         #expect(relaunched.pendingRescoreSummary == nil)
-        #expect(relaunched.xp(for: "ai-engineering") == 136)
+        #expect(relaunched.xp(for: "ai-engineering") == 156)
+    }
+
+    @Test func undecodableFileIsBackedUpAsUnreadableAndStoreStartsEmpty() throws {
+        let url = tempURL()
+        let garbage = Data("not json".utf8)
+        try garbage.write(to: url)
+
+        let store = freshStore(url: url)
+        #expect(store.data.schemaVersion == UserData.currentSchemaVersion)
+        #expect(store.data.entries.isEmpty)
+        #expect(store.data.claims.isEmpty)
+        #expect(store.totalXP == 0)
+
+        // The unreadable original bytes are preserved, not silently discarded.
+        let backup = try Data(contentsOf: AppStore.unreadableBackupURL(for: url))
+        #expect(backup == garbage)
     }
 
     @Test func staleProjectionStampTriggersRebuildAndSummary() throws {
