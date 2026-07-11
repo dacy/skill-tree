@@ -1,24 +1,80 @@
 import Foundation
 import Observation
 
-/// Single source of truth for user data. Content (the skill trees themselves)
-/// is immutable and bundled; everything the user generates lives in `data`,
-/// persisted as one small JSON file — trivially portable and inspectable.
+/// Single source of truth for user data. Facts (entries, claims, materialized
+/// and user-defined categories, user atoms) live in `data`, persisted as one
+/// small JSON file. XP is a projection over those facts, cached in a separate
+/// stamped file and rebuilt whenever the stamp mismatches — never a fact.
 @Observable
 final class AppStore {
     let content: SkillContent
+    let kb: KnowledgeBase
     private(set) var data: UserData
     private(set) var currentStreak: Int = 0
+    /// Set when a load-time re-score changed any category's XP (V1 migration
+    /// or a classifier/category-set upgrade); TodayView presents it once.
+    private(set) var pendingRescoreSummary: [RescoreDelta]?
+    private var projection: ProjectionCache
     private let fileURL: URL
 
     /// `fileURL` is injectable so tests can point the store at a throwaway
     /// file instead of the app's Documents directory; production callers
     /// pass nothing and get the standard location.
-    init(content: SkillContent = ContentLibrary.shared, fileURL: URL? = nil) {
+    init(
+        content: SkillContent = ContentLibrary.shared,
+        kb: KnowledgeBase = KnowledgeBaseLibrary.shared,
+        fileURL: URL? = nil
+    ) {
         self.content = content
+        self.kb = kb
         let url = fileURL ?? Self.defaultFileURL
         self.fileURL = url
-        self.data = Self.loadData(from: url) ?? .empty
+
+        let loaded = Self.load(from: url, kb: kb)
+        self.data = loaded.data
+
+        let categories = Self.effectiveCategories(kb: kb, userCategories: loaded.data.userCategories)
+        let stampHash = XPProjector.categorySetHash(ids: categories.map(\.id))
+        let cacheURL = Self.projectionCacheURL(for: url)
+        let cached = Self.loadProjection(from: cacheURL)
+
+        if let oldEntryXP = loaded.migratedOldEntryXP {
+            // One-time V1 re-score: stored awards vs the fresh entry-only
+            // projection (claim XP carried over unchanged, so it cancels out).
+            let entryOnly = XPProjector.compute(
+                entries: loaded.data.entries, claims: [], categories: categories)
+            let diff = XPProjector.rescoreDiff(old: oldEntryXP, new: entryOnly)
+            self.pendingRescoreSummary = diff.isEmpty ? nil : diff
+            self.projection = ProjectionCache(
+                classifierVersion: XPProjector.classifierVersion,
+                categorySetHash: stampHash,
+                xpByCategory: XPProjector.compute(
+                    entries: loaded.data.entries, claims: loaded.data.claims, categories: categories))
+            Self.saveProjection(projection, to: cacheURL)
+        } else if let cached,
+                  cached.classifierVersion == XPProjector.classifierVersion,
+                  cached.categorySetHash == stampHash {
+            self.pendingRescoreSummary = nil
+            self.projection = cached
+        } else {
+            // Stamp mismatch (or no cache yet): rebuild; surface the diff when
+            // an older projection existed — an explicit, visible re-score.
+            let fresh = ProjectionCache(
+                classifierVersion: XPProjector.classifierVersion,
+                categorySetHash: stampHash,
+                xpByCategory: XPProjector.compute(
+                    entries: loaded.data.entries, claims: loaded.data.claims, categories: categories))
+            if let cached {
+                let diff = XPProjector.rescoreDiff(old: cached.xpByCategory, new: fresh.xpByCategory)
+                self.pendingRescoreSummary = diff.isEmpty ? nil : diff
+            } else {
+                self.pendingRescoreSummary = nil
+            }
+            self.projection = fresh
+            Self.saveProjection(fresh, to: cacheURL)
+        }
+
+        if loaded.didMigrate { save() }
         refreshStreak()
     }
 
@@ -29,48 +85,256 @@ final class AppStore {
         return dir.appendingPathComponent("skilltree-user-data.json")
     }
 
-    private static func loadData(from url: URL) -> UserData? {
-        guard let raw = try? Data(contentsOf: url) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(UserData.self, from: raw)
+    /// `skilltree-user-data.json` -> `skilltree-user-data-v1.backup.json`,
+    /// next to the data file so injected test locations stay self-contained.
+    static func backupURL(for fileURL: URL) -> URL {
+        let stem = fileURL.deletingPathExtension().lastPathComponent
+        return fileURL.deletingLastPathComponent()
+            .appendingPathComponent("\(stem)-v1.backup.json")
     }
 
-    private func save() {
+    /// `skilltree-user-data.json` -> `skilltree-user-data-projection.json`.
+    static func projectionCacheURL(for fileURL: URL) -> URL {
+        let stem = fileURL.deletingPathExtension().lastPathComponent
+        return fileURL.deletingLastPathComponent()
+            .appendingPathComponent("\(stem)-projection.json")
+    }
+
+    private static func decoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+
+    private static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let raw = try? encoder.encode(data) else { return }
+        return encoder
+    }
+
+    /// Loads V2 data, or migrates a V1 file in place (writing an untouched
+    /// backup of the original bytes first — the original file is never lost).
+    private static func load(
+        from url: URL, kb: KnowledgeBase
+    ) -> (data: UserData, migratedOldEntryXP: [String: Int]?, didMigrate: Bool) {
+        guard let raw = try? Data(contentsOf: url) else {
+            return (.empty, nil, false)
+        }
+        let decoder = Self.decoder()
+        if let v2 = try? decoder.decode(UserData.self, from: raw) {
+            return (v2, nil, false)
+        }
+        if let legacy = try? decoder.decode(LegacyV1.UserData.self, from: raw) {
+            try? raw.write(to: backupURL(for: url), options: .atomic)
+            let result = Migrator.migrate(legacy, kb: kb)
+            let migrated = UserData(
+                schemaVersion: UserData.currentSchemaVersion,
+                profile: result.profile,
+                entries: result.entries,
+                claims: result.claims,
+                materialized: result.materialized,
+                userCategories: [],
+                userAtoms: [],
+                freezesBanked: legacy.freezesBanked
+            )
+            return (migrated, result.oldEntryXP, true)
+        }
+        return (.empty, nil, false)
+    }
+
+    private func save() {
+        guard let raw = try? Self.encoder().encode(data) else { return }
         try? raw.write(to: fileURL, options: .atomic)
+    }
+
+    private static func loadProjection(from url: URL) -> ProjectionCache? {
+        guard let raw = try? Data(contentsOf: url) else { return nil }
+        return try? decoder().decode(ProjectionCache.self, from: raw)
+    }
+
+    private static func saveProjection(_ projection: ProjectionCache, to url: URL) {
+        guard let raw = try? encoder().encode(projection) else { return }
+        try? raw.write(to: url, options: .atomic)
+    }
+
+    // MARK: - Categories
+
+    /// The category set classification and projection run over: knowledge
+    /// base + user-defined, provenance invisible downstream.
+    var effectiveCategories: [CategoryDescriptor] {
+        Self.effectiveCategories(kb: kb, userCategories: data.userCategories)
+    }
+
+    private static func effectiveCategories(
+        kb: KnowledgeBase, userCategories: [UserCategory]
+    ) -> [CategoryDescriptor] {
+        kb.categories.map { CategoryDescriptor(kb: $0) }
+            + userCategories.map { CategoryDescriptor(user: $0) }
+    }
+
+    func isMaterialized(_ categoryId: String) -> Bool {
+        data.materialized.contains { $0.categoryId == categoryId }
+    }
+
+    /// Stores only the category identity — never structure. Levels, claims,
+    /// and history for it already exist as facts and light up retroactively.
+    func materialize(category: CategoryDescriptor) {
+        guard !isMaterialized(category.id) else { return }
+        data.materialized.append(MaterializedCategory(
+            categoryId: category.id,
+            name: category.name,
+            sfSymbol: category.sfSymbol,
+            colorHex: category.colorHex,
+            materializedAt: .now,
+            source: category.source
+        ))
+        save()
+    }
+
+    /// Removes the category from the board and touches no other fact.
+    func dematerialize(categoryId: String) {
+        data.materialized.removeAll { $0.categoryId == categoryId }
+        save()
+    }
+
+    /// Adding a category changes the category-set stamp, so the projection
+    /// rebuilds immediately (and the persisted stamp stays consistent).
+    func addUserCategory(_ category: UserCategory) {
+        guard !data.userCategories.contains(where: { $0.id == category.id }) else { return }
+        data.userCategories.append(category)
+        rebuildProjection()
+        save()
+    }
+
+    func addUserAtom(_ atom: UserAtom) {
+        // User atoms may not shadow KB ids: origin inference in claim(atom:...)
+        // and claimedAtomIds dedupe both rely on the namespaces staying disjoint.
+        guard kb.atom(id: atom.id) == nil else { return }
+        guard !data.userAtoms.contains(where: { $0.id == atom.id }) else { return }
+        data.userAtoms.append(atom)
+        save()
+    }
+
+    // MARK: - Projection (XP, levels)
+
+    func xp(for categoryId: String) -> Int {
+        projection.xpByCategory[categoryId] ?? 0
+    }
+
+    var totalXP: Int {
+        projection.xpByCategory.values.reduce(0, +)
+    }
+
+    func level(for categoryId: String) -> Int {
+        XPEngine.level(forXP: xp(for: categoryId))
+    }
+
+    /// Lens-scoped projection, computed on demand and never cached (only the
+    /// unfiltered default projection is).
+    func xpMap(lens: Lens) -> [String: Int] {
+        XPProjector.compute(
+            entries: data.entries, claims: data.claims,
+            categories: effectiveCategories, lens: lens)
+    }
+
+    /// Rank in a category from claims alone: the name of the highest tier
+    /// with a claimed capstone. Never XP.
+    func rankName(categoryId: String) -> String {
+        let highest = data.claims
+            .filter { $0.categoryId == categoryId && $0.isCapstone }
+            .map(\.tier)
+            .max()
+        guard let highest, (1...content.tierNames.count).contains(highest) else {
+            return "Unranked"
+        }
+        return content.tierNames[highest - 1]
+    }
+
+    private func rebuildProjection() {
+        let categories = effectiveCategories
+        projection = ProjectionCache(
+            classifierVersion: XPProjector.classifierVersion,
+            categorySetHash: XPProjector.categorySetHash(ids: categories.map(\.id)),
+            xpByCategory: XPProjector.compute(
+                entries: data.entries, claims: data.claims, categories: categories))
+        Self.saveProjection(projection, to: Self.projectionCacheURL(for: fileURL))
+    }
+
+    func clearRescoreSummary() {
+        pendingRescoreSummary = nil
     }
 
     // MARK: - Mutations
 
-    func addEntry(text: String, awards: [XPAward], date: Date = .now) {
-        let entry = LogEntry(id: UUID(), date: date, text: text, awards: awards)
+    /// Saves the entry as a pure fact (text + tags; zero matched skills is
+    /// fine) and returns the projected XP delta it caused, for the toast.
+    @discardableResult
+    func addEntry(text: String, tags: [String], date: Date = .now) -> Int {
+        let entry = LogEntry(id: UUID(), date: date, text: text, tags: Self.normalized(tags: tags))
         data.entries.insert(entry, at: 0)
+        let before = totalXP
+        rebuildProjection()
         refreshStreak()
         save()
+        return totalXP - before
     }
 
     func deleteEntry(_ entry: LogEntry) {
         data.entries.removeAll { $0.id == entry.id }
+        rebuildProjection()
         refreshStreak()
         save()
     }
 
-    func completeMilestone(_ milestone: Milestone, in domain: SkillDomain, evidence: String) {
-        guard !isCompleted(milestone.id) else { return }
-        let completion = MilestoneCompletion(
-            milestoneId: milestone.id,
-            domainId: domain.id,
-            date: .now,
+    /// Tags are the one editable field on a fact (spec §1). The unlensed
+    /// default projection ignores tags, so no rebuild is needed — lens
+    /// queries are computed on demand and see the new tags immediately.
+    func updateTags(entryId: UUID, tags: [String]) {
+        guard let index = data.entries.firstIndex(where: { $0.id == entryId }) else { return }
+        data.entries[index].tags = Self.normalized(tags: tags)
+        save()
+    }
+
+    func updateClaimTags(claimId: UUID, tags: [String]) {
+        guard let index = data.claims.firstIndex(where: { $0.id == claimId }) else { return }
+        data.claims[index].tags = Self.normalized(tags: tags)
+        save()
+    }
+
+    /// Claims a capability atom: snapshots its full content so the claim
+    /// stays renderable forever, whatever happens to the atom pool.
+    func claim(atom: CapabilityAtom, categoryId: String, evidence: String, tags: [String], date: Date = .now) {
+        let origin: ClaimOrigin = kb.atom(id: atom.id) != nil
+            ? .knowledgeBase(atomId: atom.id)
+            : .userAtom(atomId: atom.id)
+        claim(snapshot: CapabilityClaim(
+            id: UUID(),
+            categoryId: categoryId,
+            date: date,
             evidence: evidence,
-            xp: milestone.xp
-        )
-        data.completions.append(completion)
+            title: atom.title,
+            detail: atom.detail,
+            tier: atom.tier,
+            isCapstone: atom.capstoneEligible,
+            xp: atom.xp,
+            tags: Self.normalized(tags: tags),
+            origin: origin
+        ))
+    }
+
+    /// General claim entry point (also used when re-playing snapshots).
+    /// Atom-backed claims dedupe on atom id; synthesized claims always append.
+    func claim(snapshot: CapabilityClaim) {
+        if let atomId = snapshot.origin.atomId, claimedAtomIds.contains(atomId) { return }
+        data.claims.append(snapshot)
+        rebuildProjection()
         refreshStreak()
         save()
+    }
+
+    var claimedAtomIds: Set<String> {
+        Set(data.claims.compactMap(\.origin.atomId))
     }
 
     func finishOnboarding(name: String, focusDomainIds: [String]) {
@@ -78,67 +342,30 @@ final class AppStore {
         data.profile.focusDomainIds = focusDomainIds
         data.profile.onboarded = true
         data.profile.joinedAt = .now
+        for domainId in focusDomainIds {
+            guard !isMaterialized(domainId), let category = kb.category(id: domainId) else { continue }
+            data.materialized.append(MaterializedCategory(
+                categoryId: category.id,
+                name: category.name,
+                sfSymbol: category.sfSymbol,
+                colorHex: category.colorHex,
+                materializedAt: .now,
+                source: .library
+            ))
+        }
         save()
     }
 
-    // MARK: - Milestones
-
-    var completedMilestoneIds: Set<String> {
-        Set(data.completions.map(\.milestoneId))
+    private static func normalized(tags: [String]) -> [String] {
+        var seen: Set<String> = []
+        return tags
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
-    func isCompleted(_ milestoneId: String) -> Bool {
-        data.completions.contains { $0.milestoneId == milestoneId }
-    }
-
-    func completion(for milestoneId: String) -> MilestoneCompletion? {
-        data.completions.first { $0.milestoneId == milestoneId }
-    }
-
-    // MARK: - Derived progress
-
-    func xp(for domainId: String) -> Int {
-        let fromLogs = data.entries
-            .flatMap(\.awards)
-            .filter { $0.domainId == domainId }
-            .reduce(0) { $0 + $1.xp }
-        let fromMilestones = data.completions
-            .filter { $0.domainId == domainId }
-            .reduce(0) { $0 + $1.xp }
-        return fromLogs + fromMilestones
-    }
-
-    var totalXP: Int {
-        content.domains.reduce(0) { $0 + xp(for: $1.id) }
-    }
-
-    func level(for domainId: String) -> Int {
-        XPEngine.level(forXP: xp(for: domainId))
-    }
-
-    func rank(for domain: SkillDomain) -> String {
-        XPEngine.rankName(domain: domain, completedIds: completedMilestoneIds)
-    }
-
-    func claimableTier(for domain: SkillDomain) -> Int {
-        XPEngine.claimableTier(domain: domain, completedIds: completedMilestoneIds)
-    }
-
-    /// Domains ordered by investment — the user's de-facto character build.
-    var rankedDomains: [(domain: SkillDomain, xp: Int)] {
-        content.domains
-            .map { (domain: $0, xp: xp(for: $0.id)) }
-            .filter { $0.xp > 0 }
-            .sorted { $0.xp > $1.xp }
-    }
-
-    /// The domain that defines the user's "class" on the character sheet.
-    var primaryDomain: SkillDomain? {
-        rankedDomains.first?.domain
-    }
-
-    var focusDomains: [SkillDomain] {
-        data.profile.focusDomainIds.compactMap { content.domain(id: $0) }
+    /// Every tag in use, for composer autocomplete.
+    var allTags: [String] {
+        Set(data.entries.flatMap(\.tags) + data.claims.flatMap(\.tags)).sorted()
     }
 
     // MARK: - Streaks
@@ -162,7 +389,7 @@ final class AppStore {
         let cal = Calendar.current
         let today = cal.startOfDay(for: .now)
         let activity = Set(
-            (data.entries.map(\.date) + data.completions.map(\.date))
+            (data.entries.map(\.date) + data.claims.map(\.date))
                 .map { cal.startOfDay(for: $0) }
         )
 

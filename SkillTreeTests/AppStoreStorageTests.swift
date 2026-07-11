@@ -17,7 +17,7 @@ import Testing
     @Test func mutationsPersistToInjectedURLAndReloadFromIt() {
         let url = tempURL()
         let store = AppStore(content: ContentLibrary.shared, fileURL: url)
-        store.addEntry(text: "wrote a test", awards: [])
+        store.addEntry(text: "wrote a test", tags: [])
 
         #expect(FileManager.default.fileExists(atPath: url.path))
 

@@ -28,6 +28,18 @@ extension SkillDomain {
     }
 }
 
+extension CategoryDescriptor {
+    var color: Color { Color(hex: colorHex) }
+
+    var gradient: LinearGradient {
+        LinearGradient(
+            colors: [color, color.opacity(0.65)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+}
+
 // MARK: - Shared metrics & styles
 
 enum Theme {

@@ -1,5 +1,15 @@
 import Foundation
 
+/// XP proposed for a single domain by one classified text. Since V2 this is a
+/// preview value only — never persisted; the projection recomputes awards
+/// from entry text whenever it needs them.
+struct XPAward: Hashable, Identifiable {
+    var domainId: String
+    var xp: Int
+
+    var id: String { domainId }
+}
+
 /// A milestone the classifier thinks the user may have just completed.
 struct SuggestedMilestone: Identifiable, Hashable {
     let domain: SkillDomain

@@ -1,62 +1,43 @@
 import Foundation
 
-// MARK: - User-generated data (persisted)
-
-/// XP granted to a single domain by one log entry.
-struct XPAward: Codable, Hashable, Identifiable {
-    var domainId: String
-    var xp: Int
-
-    var id: String { domainId }
-}
+// MARK: - User-generated facts (persisted)
+//
+// Everything here is a fact: persisted, append-mostly, never recomputed.
+// XP, levels, ranks, and tree structure are projections over these facts —
+// see XPProjector. Facts never store classification results.
 
 /// One day-to-day accomplishment the user logged. A fact: append-only in
 /// substance; `tags` are user-owned metadata and stay editable after the fact.
+/// No awards are stored — classification is never locked in at save time.
 struct LogEntry: Codable, Hashable, Identifiable {
     var id: UUID
     var date: Date
     var text: String
-    var awards: [XPAward]
     /// Normalized lowercase tags (`work`, `side-project`). Lens filters read them.
     var tags: [String]
 
-    init(id: UUID, date: Date, text: String, awards: [XPAward] = [], tags: [String] = []) {
+    init(id: UUID, date: Date, text: String, tags: [String] = []) {
         self.id = id
         self.date = date
         self.text = text
-        self.awards = awards
         self.tags = tags
     }
 
-    /// Files written before tags existed decode with `tags == []`.
+    /// Files written before tags existed decode with `tags == []` (their
+    /// stored `awards` key is simply ignored here; migration reads it once
+    /// through `LegacyV1.LogEntry`).
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         date = try container.decode(Date.self, forKey: .date)
         text = try container.decode(String.self, forKey: .text)
-        awards = try container.decodeIfPresent([XPAward].self, forKey: .awards) ?? []
         tags = try container.decodeIfPresent([String].self, forKey: .tags) ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, date, text, awards, tags
+        case id, date, text, tags
     }
-
-    var totalXP: Int { awards.reduce(0) { $0 + $1.xp } }
 }
-
-/// A claimed milestone, with the user's evidence attached.
-struct MilestoneCompletion: Codable, Hashable, Identifiable {
-    var milestoneId: String
-    var domainId: String
-    var date: Date
-    var evidence: String
-    var xp: Int
-
-    var id: String { milestoneId }
-}
-
-// MARK: - V2 facts
 
 /// Where a claim's content came from. Claims are self-contained snapshots, so
 /// the origin is provenance for display and dedupe — never a live reference.
@@ -158,17 +139,28 @@ struct UserProfile: Codable, Hashable {
 
 /// The single persisted blob. Small enough to load and save whole.
 struct UserData: Codable {
+    static let currentSchemaVersion = 2
+
+    /// Absent in V1 files — the load path uses that absence to trigger migration.
+    var schemaVersion: Int
     var profile: UserProfile
     var entries: [LogEntry]
-    var completions: [MilestoneCompletion]
+    var claims: [CapabilityClaim]
+    var materialized: [MaterializedCategory]
+    var userCategories: [UserCategory]
+    var userAtoms: [UserAtom]
     /// Display cache of unused streak freezes; recomputed from activity each
     /// time the streak is refreshed, so it is never a source of truth.
     var freezesBanked: Int
 
     static let empty = UserData(
+        schemaVersion: currentSchemaVersion,
         profile: .new,
         entries: [],
-        completions: [],
+        claims: [],
+        materialized: [],
+        userCategories: [],
+        userAtoms: [],
         freezesBanked: 0
     )
 }

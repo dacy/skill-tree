@@ -182,20 +182,15 @@ struct EntryRow: View {
                 .font(.body)
                 .lineLimit(4)
             HStack {
-                if entry.awards.isEmpty {
+                if entry.tags.isEmpty {
                     Text("Journal note")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(entry.awards) { award in
-                                if let domain = store.content.domain(id: award.domainId) {
-                                    AwardChip(domain: domain, xp: award.xp)
-                                }
-                            }
-                        }
-                    }
+                    Text(entry.tags.map { "#\($0)" }.joined(separator: "  "))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Text(entry.date.formatted(date: .omitted, time: .shortened))
