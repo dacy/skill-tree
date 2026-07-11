@@ -63,31 +63,26 @@ struct MilestoneSuggestionsView: View {
         }
     }
 
-    /// Resolves the suggestion's V1 milestone id to its V2 atom (identity id
-    /// mapping — see `kb.atom(id:)`) and materializes the category first if
-    /// it isn't already on the board. This is a deliberate tap-time side
-    /// effect, not a view-body computation: the suggestion is the user
-    /// explicitly acting on that skill, so materializing here gives the claim
-    /// they're about to make the same materialize-first guarantee the
-    /// retired `completeMilestone` bridge used to provide — otherwise the
-    /// materialization guard on `claim(atom:)` (AppStore.swift) would
-    /// silently drop it while `ClaimDetailView` celebrates.
+    /// Just resolves and pushes — no persistence here. Materialization is
+    /// intent-bearing (it seeds a board category the user has to explicitly
+    /// remove later, since there's no dematerialize UI), so it must never
+    /// happen on mere navigation. Browsing N suggestions must not seed N
+    /// unwanted categories; only an explicit claim confirmation does that
+    /// now, via `ClaimDetailView`'s `materializesOnClaim` flag below.
     private func select(_ suggestion: SuggestedMilestone) {
-        if let (categoryId, _) = store.kb.atom(id: suggestion.milestone.id),
-           !store.isMaterialized(categoryId),
-           let category = store.effectiveCategories.first(where: { $0.id == categoryId }) {
-            store.materialize(category: category)
-        }
         selectedMilestoneId = suggestion.milestone.id
     }
 
     /// Builds the `ClaimDetailView` for a resolved suggestion. The category
-    /// is materialized by now (see `select`), so this always opens with
-    /// `previewMode: false` — never the preview dead end. `tree` is
+    /// may not be materialized yet — this always opens with `previewMode:
+    /// false` (suggestions only ever surface milestones the V1 tier rules
+    /// already consider claimable, so there's nothing to preview-gate) and
+    /// `materializesOnClaim: true`, so materialization happens atomically
+    /// with the claim itself, only on "Mark as Achieved" confirmation
+    /// (`store.claimMaterializingIfNeeded`), never before. `tree` is
     /// deliberately degenerate: it may not include this exact atom if it
     /// falls outside the generated frontier window, in which case the node
-    /// renders with no prerequisites (suggestions only ever surface
-    /// milestones the V1 tier rules already consider claimable).
+    /// renders with no prerequisites.
     @ViewBuilder
     private func destination(for milestoneId: String) -> some View {
         if let (categoryId, atom) = store.kb.atom(id: milestoneId),
@@ -95,7 +90,7 @@ struct MilestoneSuggestionsView: View {
             let node = TreeNode(atom: atom, slot: 0)
             let tree = store.tree(for: categoryId)
                 ?? GeneratedTree(categoryId: categoryId, nodes: [node], edges: [])
-            ClaimDetailView(category: category, node: node, tree: tree, previewMode: false)
+            ClaimDetailView(category: category, node: node, tree: tree, previewMode: false, materializesOnClaim: true)
         } else {
             ContentUnavailableView(
                 "No longer available",

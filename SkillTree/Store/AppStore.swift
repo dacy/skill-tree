@@ -362,6 +362,19 @@ final class AppStore {
         ))
     }
 
+    /// Explicit-claim path for categories not yet on the board (today: the
+    /// suggestion flow): a confirmed claim is materialization-worthy intent,
+    /// so this puts the category on the board and then claims atomically.
+    /// Browsing/navigation must never materialize — only this, on user
+    /// confirmation.
+    func claimMaterializingIfNeeded(atom: CapabilityAtom, categoryId: String, evidence: String, tags: [String], date: Date = .now) {
+        if !isMaterialized(categoryId),
+           let category = effectiveCategories.first(where: { $0.id == categoryId }) {
+            materialize(category: category)
+        }
+        claim(atom: atom, categoryId: categoryId, evidence: evidence, tags: tags, date: date)
+    }
+
     /// General claim entry point (also used when re-playing snapshots).
     /// Atom-backed claims dedupe on atom id; synthesized claims always append.
     func claim(snapshot: CapabilityClaim) {

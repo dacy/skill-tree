@@ -15,6 +15,13 @@ struct ClaimDetailView: View {
     /// Previewing an unmaterialized category: claiming is disabled and the
     /// claim section is replaced by a hint to materialize first.
     var previewMode: Bool = false
+    /// Set by callers (today: `MilestoneSuggestionsView`) whose category may
+    /// not be on the board yet: a confirmed claim here is the user's explicit
+    /// intent, so it materializes-then-claims atomically via
+    /// `store.claimMaterializingIfNeeded`. Mere navigation into this view
+    /// must never materialize — only an actual "Mark as Achieved" tap does,
+    /// and only when this flag says the category needs it.
+    var materializesOnClaim: Bool = false
 
     @State private var evidence = ""
     @State private var justClaimed = false
@@ -211,7 +218,11 @@ struct ClaimDetailView: View {
     private func claimNode(atom: CapabilityAtom) {
         let trimmed = evidence.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        store.claim(atom: atom, categoryId: category.id, evidence: trimmed, tags: [])
+        if materializesOnClaim {
+            store.claimMaterializingIfNeeded(atom: atom, categoryId: category.id, evidence: trimmed, tags: [])
+        } else {
+            store.claim(atom: atom, categoryId: category.id, evidence: trimmed, tags: [])
+        }
         withAnimation(Theme.rewardSpring) {
             justClaimed = true
         }

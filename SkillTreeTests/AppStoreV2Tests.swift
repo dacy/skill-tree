@@ -145,17 +145,30 @@ import Testing
     /// in a single store call — this pins the store-level half of it: the
     /// exact sequence the view performs produces the same end state
     /// completeMilestone used to guarantee.
-    @Test func materializeThenClaimPutsAnUnmaterializedDomainOnTheBoardFirst() throws {
+    /// `claimMaterializingIfNeeded` is the explicit-claim path (suggestion
+    /// flow's "Mark as Achieved"): a confirmed claim materializes an
+    /// unmaterialized category and claims atomically. The plain `claim(atom:
+    /// ...)` guard must stay intact for everyone else — mere navigation
+    /// never materializes, so a different unmaterialized category still
+    /// refuses the claim.
+    @Test func claimMaterializingIfNeededPutsAnUnmaterializedCategoryOnTheBoardFirst() throws {
         let store = freshStore()
         let (domain, milestone) = try #require(store.content.milestone(id: "music-t1-m1"))
         let (categoryId, atom) = try #require(store.kb.atom(id: milestone.id))
         #expect(!store.isMaterialized(categoryId))
-        let category = try #require(store.effectiveCategories.first { $0.id == categoryId })
-        store.materialize(category: category)
-        store.claim(atom: atom, categoryId: categoryId, evidence: "recital video", tags: [])
+
+        store.claimMaterializingIfNeeded(atom: atom, categoryId: categoryId, evidence: "recital video", tags: [])
         #expect(store.isMaterialized(domain.id))
         #expect(store.data.claims.count == 1)
         #expect(store.data.claims.first?.origin == .knowledgeBase(atomId: "music-t1-m1"))
+
+        // Guard intact: the plain claim(atom:...) path used everywhere else
+        // still refuses a category the helper above never touched.
+        let (otherCategoryId, otherAtom) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
+        #expect(!store.isMaterialized(otherCategoryId))
+        store.claim(atom: otherAtom, categoryId: otherCategoryId, evidence: "e", tags: [])
+        #expect(store.data.claims.count == 1)
+        #expect(!store.isMaterialized(otherCategoryId))
     }
 
     @Test func rankComesFromCapstoneClaimsOnly() throws {
