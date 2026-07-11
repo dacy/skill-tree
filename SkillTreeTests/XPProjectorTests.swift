@@ -86,6 +86,22 @@ import Testing
         #expect(xp == ["ai-engineering": 36, "software-engineering": 24])
     }
 
+    @Test func entryCountsAccumulateAndRespectTheLens() {
+        // Two entries feed ai-engineering: the count must reach 2, not stick at 1.
+        let secondPrompt = entry(
+            "Wrote a system prompt for our RAG agent and fixed a hallucination",
+            on: "2026-03-02T10:00:00Z", tags: ["work"])
+        let all = XPProjector.entryCounts(
+            entries: [promptEntry, secondPrompt, backendEntry], categories: categories)
+        #expect(all["ai-engineering"] == 2)
+        #expect(all["software-engineering"] == 1)
+
+        let workOnly = XPProjector.entryCounts(
+            entries: [promptEntry, secondPrompt, backendEntry], categories: categories,
+            lens: Lens(tag: "work"))
+        #expect(workOnly == ["ai-engineering": 2])
+    }
+
     @Test func periodBoundaryDeltaIsExact() {
         let periodStart = date("2026-06-01T00:00:00Z")
         let entries = [promptEntry, backendEntry]

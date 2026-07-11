@@ -19,6 +19,20 @@ import Testing
         #expect(freshStore().tree(for: "no-such-category") == nil)
     }
 
+    @Test func emptyPoolCategoryYieldsAnEmptyTreeNotNil() throws {
+        // A known category with no atoms and no claims degrades to an empty
+        // tree — nil is reserved for unknown category ids.
+        let store = freshStore()
+        store.addUserCategory(UserCategory(
+            id: "user-lutherie", name: "Lutherie",
+            description: "Building string instruments by hand", keywords: [],
+            sfSymbol: "guitars", colorHex: "#8E5B3A",
+            createdAt: Date(timeIntervalSince1970: 0)))
+        let tree = try #require(store.tree(for: "user-lutherie"))
+        #expect(tree.nodes.isEmpty)
+        #expect(tree.edges.isEmpty)
+    }
+
     @Test func freshKBCategoryGetsATierOneTree() throws {
         let store = freshStore()
         let tree = try #require(store.tree(for: "ai-engineering"))
