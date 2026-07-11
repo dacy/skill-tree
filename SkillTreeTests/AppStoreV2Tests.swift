@@ -3,9 +3,11 @@ import Testing
 @testable import SkillTree
 
 @Suite struct AppStoreV2Tests {
+    /// Store files land in a throwaway directory removed after each test.
+    private let tmp = TempStoreDirectory()
+
     private func tempURL() -> URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent("skilltree-v2test-\(UUID().uuidString).json")
+        tmp.url.appendingPathComponent("skilltree-v2test-\(UUID().uuidString).json")
     }
 
     private func freshStore(url: URL? = nil) -> AppStore {

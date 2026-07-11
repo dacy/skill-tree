@@ -75,6 +75,17 @@ import Testing
         #expect(xp["software-engineering"] == nil)
     }
 
+    @Test func dateLensBoundariesAreInclusive() {
+        // Facts dated exactly at the range's bounds are inside the lens —
+        // ClosedRange semantics, pinned so period edges never drop facts.
+        let lens = Lens(dateRange: date("2026-03-01T10:00:00Z")...date("2026-06-15T10:00:00Z"))
+        let xp = XPProjector.compute(
+            entries: [promptEntry, backendEntry], claims: [],
+            categories: categories, lens: lens
+        )
+        #expect(xp == ["ai-engineering": 36, "software-engineering": 24])
+    }
+
     @Test func periodBoundaryDeltaIsExact() {
         let periodStart = date("2026-06-01T00:00:00Z")
         let entries = [promptEntry, backendEntry]

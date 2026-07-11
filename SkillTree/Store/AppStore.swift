@@ -16,6 +16,11 @@ final class AppStore {
     private(set) var pendingRescoreSummary: [RescoreDelta]?
     private var projection: ProjectionCache
     private let fileURL: URL
+    /// True when a V1 file was found but the knowledge base failed to load:
+    /// migrating then would degrade every completion to a synthesized claim.
+    /// The store runs empty and read-only for this launch (saves are blocked
+    /// so the V1 file survives) and migration retries next launch.
+    private let migrationDeferred: Bool
 
     /// `fileURL` is injectable so tests can point the store at a throwaway
     /// file instead of the app's Documents directory; production callers
@@ -32,6 +37,7 @@ final class AppStore {
 
         let loaded = Self.load(from: url, kb: kb)
         self.data = loaded.data
+        self.migrationDeferred = loaded.migrationDeferred
 
         let categories = Self.effectiveCategories(kb: kb, userCategories: loaded.data.userCategories)
         let stampHash = XPProjector.categorySetHash(ids: categories.map(\.id))
@@ -128,15 +134,20 @@ final class AppStore {
     /// starts empty, so the next save can't silently discard them.
     private static func load(
         from url: URL, kb: KnowledgeBase
-    ) -> (data: UserData, migratedOldEntryXP: [String: Int]?, didMigrate: Bool) {
+    ) -> (data: UserData, migratedOldEntryXP: [String: Int]?, didMigrate: Bool, migrationDeferred: Bool) {
         guard let raw = try? Data(contentsOf: url) else {
-            return (.empty, nil, false)
+            return (.empty, nil, false, false)
         }
         let decoder = Self.decoder()
         if let v2 = try? decoder.decode(UserData.self, from: raw) {
-            return (v2, nil, false)
+            return (v2, nil, false, false)
         }
         if let legacy = try? decoder.decode(LegacyV1.UserData.self, from: raw) {
+            // A hypothetical KB load failure must not degrade completions to
+            // synthesized claims: defer migration to a launch that has a KB.
+            guard !kb.categories.isEmpty else {
+                return (.empty, nil, false, true)
+            }
             try? raw.write(to: backupURL(for: url), options: .atomic)
             let result = Migrator.migrate(legacy, kb: kb)
             let migrated = UserData(
@@ -149,15 +160,16 @@ final class AppStore {
                 userAtoms: [],
                 freezesBanked: legacy.freezesBanked
             )
-            return (migrated, result.oldEntryXP, true)
+            return (migrated, result.oldEntryXP, true, false)
         }
         // Undecodable as V2 or legacy V1: back up the original bytes before
         // starting fresh, so the next save can't silently overwrite them.
         try? raw.write(to: unreadableBackupURL(for: url), options: .atomic)
-        return (.empty, nil, false)
+        return (.empty, nil, false, false)
     }
 
     private func save() {
+        guard !migrationDeferred else { return }
         guard let raw = try? Self.encoder().encode(data) else { return }
         try? raw.write(to: fileURL, options: .atomic)
     }

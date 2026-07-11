@@ -75,6 +75,32 @@ import Testing
         #expect(result.matchedKeywords["ai-engineering"]?.contains("system prompt") == true)
     }
 
+    @Test func awardsAreCappedAtThreeCategories() {
+        // Four categories all score 1.0; the cap keeps the top three, ties by id.
+        let categories = ["c1", "c2", "c3", "c4"].map { id in
+            CategoryDescriptor(user: UserCategory(
+                id: id, name: id.uppercased(), description: "d", keywords: ["kw\(id)"],
+                sfSymbol: "star", colorHex: "#123456",
+                createdAt: Date(timeIntervalSince1970: 0)))
+        }
+        let result = CategoryClassifier.classify(
+            "kwc4 kwc2 kwc1 kwc3", categories: categories.reversed())
+        #expect(result.awards.map(\.categoryId) == ["c1", "c2", "c3"])
+    }
+
+    @Test func aliasPhrasesCountAsAnchorEvidence() {
+        // The alias branch is dead in the shipped KB (all alias lists are
+        // empty), so pin it with a synthetic descriptor: an alias phrase
+        // scores like a multi-word keyword. 2.5 -> xp 10 + Int(2.5*4) = 20.
+        let fitness = CategoryDescriptor(kb: KBCategory(
+            id: "fitness", name: "Fitness", aliases: ["strength training"],
+            description: "d", keywords: [], anchorText: "a",
+            sfSymbol: "figure.strengthtraining.traditional", colorHex: "#FF3B30"))
+        let map = CategoryClassifier.awardMap(
+            for: "did some strength training before work", categories: [fitness])
+        #expect(map == ["fitness": 20])
+    }
+
     @Test func emptyTextClassifiesToNothing() {
         let result = CategoryClassifier.classify("   ", categories: kbCategories)
         #expect(result.awards.isEmpty)
