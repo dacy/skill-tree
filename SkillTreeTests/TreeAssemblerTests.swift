@@ -1,0 +1,237 @@
+import Foundation
+import Testing
+@testable import SkillTree
+
+@Suite struct TreeAssemblerTests {
+
+    // MARK: Fixtures
+
+    private let category = CategoryDescriptor(user: UserCategory(
+        id: "user-woodworking", name: "Woodworking",
+        description: "Building furniture and objects from wood by hand.",
+        keywords: ["wood"], sfSymbol: "hammer", colorHex: "#AA7744",
+        createdAt: Date(timeIntervalSince1970: 0)
+    ))
+
+    private func atom(
+        _ id: String, tier: Int, capstone: Bool = false, keywords: [String] = []
+    ) -> CapabilityAtom {
+        CapabilityAtom(
+            id: id, title: "Title \(id)", detail: "Detail", evidencePrompt: "Prompt",
+            tier: tier, capstoneEligible: capstone, xp: 40, suggestKeywords: keywords
+        )
+    }
+
+    /// 5 tiers × (4 regular + 1 capstone-eligible) — more atoms than slots,
+    /// so selection and ranking are actually exercised.
+    private var pool: [CapabilityAtom] {
+        (1...5).flatMap { tier -> [CapabilityAtom] in
+            let regulars = ["a", "b", "c", "d"].map {
+                atom("t\(tier)-\($0)", tier: tier, keywords: ["kw-t\(tier)-\($0)"])
+            }
+            return regulars + [atom("t\(tier)-cap", tier: tier, capstone: true)]
+        }
+    }
+
+    private func claim(
+        atomId: String?, tier: Int, isCapstone: Bool = false, daysAgo: Int = 0
+    ) -> CapabilityClaim {
+        CapabilityClaim(
+            id: UUID(), categoryId: category.id,
+            date: Date(timeIntervalSince1970: 1_000_000 - TimeInterval(daysAgo) * 86_400),
+            evidence: "e", title: "Claimed \(atomId ?? "synth")", detail: "d",
+            tier: tier, isCapstone: isCapstone, xp: 40, tags: [],
+            origin: atomId.map { ClaimOrigin.userAtom(atomId: $0) } ?? .synthesized
+        )
+    }
+
+    private func entry(_ text: String) -> LogEntry {
+        LogEntry(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
+            date: Date(timeIntervalSince1970: 500_000), text: text, tags: []
+        )
+    }
+
+    private func assemble(
+        claims: [CapabilityClaim] = [], entries: [LogEntry] = []
+    ) -> GeneratedTree {
+        TreeAssembler.assemble(
+            category: category, pool: pool, claims: claims, recentEntries: entries)
+    }
+
+    // MARK: Fresh category
+
+    @Test func freshCategoryRendersOnlyTierOne() {
+        let tree = assemble()
+        #expect(tree.tiers == [1])
+        #expect(tree.nodes.count == TreeAssembler.maxNodesPerTier)
+        #expect(tree.nodes.allSatisfy { !$0.isClaimed })
+        // Regulars are roots (unlocked); the capstone is not.
+        for node in tree.nodes where node.slot != TreeAssembler.capstoneSlot {
+            #expect(tree.prerequisites(of: node).isEmpty)
+            #expect(tree.isUnlocked(node))
+        }
+    }
+
+    @Test func capstoneSlotGoesToACapstoneEligibleAtom() {
+        let tree = assemble()
+        let capstone = tree.nodes.first { $0.slot == TreeAssembler.capstoneSlot }
+        #expect(capstone?.id == "t1-cap")
+        #expect(capstone?.isCapstone == true)
+        // It requires the tier's first two nodes.
+        #expect(tree.prerequisites(of: capstone!).count == 2)
+    }
+
+    // MARK: Determinism (no jitter)
+
+    @Test func identicalInputsProduceIdenticalTrees() {
+        let claims = [claim(atomId: "t1-a", tier: 1), claim(atomId: "t1-cap", tier: 1, isCapstone: true, daysAgo: 1)]
+        let entries = [entry("worked with kw-t2-c today")]
+        let first = assemble(claims: claims, entries: entries)
+        for _ in 0..<10 {
+            #expect(assemble(claims: claims, entries: entries) == first)
+        }
+    }
+
+    @Test func inputOrderDoesNotChangeTheTree() {
+        let claims = [claim(atomId: "t1-a", tier: 1), claim(atomId: "t1-cap", tier: 1, isCapstone: true, daysAgo: 1)]
+        let baseline = assemble(claims: claims)
+        let shuffledPool = TreeAssembler.assemble(
+            category: category, pool: pool.reversed(), claims: claims.reversed(),
+            recentEntries: [])
+        #expect(shuffledPool == baseline)
+    }
+
+    // MARK: Claim pinning
+
+    @Test func claimsAreAlwaysPinnedAtTheirRecordedTier() {
+        // A synthesized claim (no atom) at tier 4, far from the frontier.
+        let claims = [
+            claim(atomId: "t1-b", tier: 1),
+            claim(atomId: nil, tier: 4),
+        ]
+        let tree = assemble(claims: claims)
+        let claimed = tree.nodes.filter(\.isClaimed)
+        #expect(claimed.count == 2)
+        #expect(claimed.map(\.tier).sorted() == [1, 4])
+        // The synthesized claim renders its snapshot content.
+        let synth = claimed.first { $0.tier == 4 }
+        #expect(synth?.title == "Claimed synth")
+    }
+
+    @Test func claimedAtomsNeverReappearAsUnclaimedNodes() {
+        let claims = [claim(atomId: "t1-a", tier: 1)]
+        let tree = assemble(claims: claims)
+        let occurrences = tree.nodes.filter { $0.id == "t1-a" }
+        #expect(occurrences.count == 1)
+        #expect(occurrences.first?.isClaimed == true)
+    }
+
+    @Test func claimedCapstoneIsPreferredForTheSpineSlot() {
+        let claims = [claim(atomId: "t1-cap", tier: 1, isCapstone: true)]
+        let tree = assemble(claims: claims)
+        let capstone = tree.nodes.first { $0.tier == 1 && $0.slot == TreeAssembler.capstoneSlot }
+        #expect(capstone?.id == "t1-cap")
+        #expect(capstone?.isClaimed == true)
+    }
+
+    // MARK: Frontier
+
+    @Test func frontierSurroundsTheHighestClaimedTier() {
+        let claims = [claim(atomId: "t3-a", tier: 3)]
+        let tree = assemble(claims: claims)
+        #expect(tree.tiers == [2, 3, 4])
+        for tier in tree.tiers {
+            #expect(tree.nodes(atTier: tier).count <= TreeAssembler.maxNodesPerTier)
+        }
+    }
+
+    @Test func frontierIsClampedAtTierFive() {
+        let claims = [claim(atomId: "t5-a", tier: 5)]
+        let tree = assemble(claims: claims)
+        #expect(tree.tiers == [4, 5])
+    }
+
+    @Test func frontierRotatesTowardRecentEntries() {
+        // Without entries, ties break by id: t2-a, t2-b, t2-c fill tier 2.
+        let quiet = assemble(claims: [claim(atomId: "t1-a", tier: 1)])
+        #expect(quiet.nodes(atTier: 2).map(\.id) == ["t2-a", "t2-b", "t2-c", "t2-cap"])
+
+        // An entry matching t2-d's suggest keyword pulls it into the frontier.
+        let active = assemble(
+            claims: [claim(atomId: "t1-a", tier: 1)],
+            entries: [entry("today I did kw-t2-d things")])
+        #expect(active.nodes(atTier: 2).map(\.id) == ["t2-d", "t2-a", "t2-b", "t2-cap"])
+    }
+
+    // MARK: Topology invariants
+
+    @Test func topologyInvariantsHold() {
+        let claims = [
+            claim(atomId: "t1-a", tier: 1, daysAgo: 3),
+            claim(atomId: "t1-cap", tier: 1, isCapstone: true, daysAgo: 2),
+            claim(atomId: "t2-b", tier: 2, daysAgo: 1),
+        ]
+        let tree = assemble(claims: claims, entries: [entry("kw-t3-c and kw-t2-a")])
+
+        // ≤ 4 nodes per tier, unique slots per tier.
+        for tier in tree.tiers {
+            let tierNodes = tree.nodes(atTier: tier)
+            #expect(tierNodes.count <= TreeAssembler.maxNodesPerTier)
+            #expect(Set(tierNodes.map(\.slot)).count == tierNodes.count)
+        }
+
+        // Every edge endpoint resolves to a node.
+        let ids = Set(tree.nodes.map(\.id))
+        for edge in tree.edges {
+            #expect(ids.contains(edge.fromId) && ids.contains(edge.toId))
+        }
+
+        // Acyclic: iterative DFS over the edge list.
+        var dependents: [String: [String]] = [:]
+        for edge in tree.edges {
+            dependents[edge.fromId, default: []].append(edge.toId)
+        }
+        var visiting: Set<String> = []
+        var done: Set<String> = []
+        func visit(_ id: String) -> Bool {  // false = cycle
+            if done.contains(id) { return true }
+            if visiting.contains(id) { return false }
+            visiting.insert(id)
+            defer { visiting.remove(id); done.insert(id) }
+            for next in dependents[id] ?? [] where !visit(next) { return false }
+            return true
+        }
+        for id in ids.sorted() {
+            #expect(visit(id), "cycle through \(id)")
+        }
+
+        // Capstone spine: each rendered tier's capstone requires the previous
+        // rendered tier's capstone.
+        let renderedTiers = tree.tiers
+        for (index, tier) in renderedTiers.enumerated() where index > 0 {
+            let capstone = tree.nodes(atTier: tier).first { $0.slot == TreeAssembler.capstoneSlot }
+            let previousCapstone = tree.nodes(atTier: renderedTiers[index - 1])
+                .first { $0.slot == TreeAssembler.capstoneSlot }
+            if let capstone, let previousCapstone {
+                #expect(tree.edges.contains(TreeEdge(fromId: previousCapstone.id, toId: capstone.id)))
+            }
+        }
+
+        // Above the first rendered tier, every regular has a prerequisite.
+        for tier in renderedTiers.dropFirst() {
+            for node in tree.nodes(atTier: tier) where node.slot != TreeAssembler.capstoneSlot {
+                #expect(!tree.prerequisites(of: node).isEmpty, "\(node.id) has no prerequisite")
+            }
+        }
+    }
+
+    @Test func fingerprintChangesWhenTheFrontierMoves() {
+        let before = assemble(claims: [claim(atomId: "t1-a", tier: 1)])
+        let after = assemble(
+            claims: [claim(atomId: "t1-a", tier: 1)],
+            entries: [entry("today I did kw-t2-d things")])
+        #expect(before.fingerprint != after.fingerprint)
+        #expect(before.fingerprint == assemble(claims: [claim(atomId: "t1-a", tier: 1)]).fingerprint)
+    }
+}
