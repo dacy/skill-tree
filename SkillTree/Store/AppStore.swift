@@ -342,12 +342,17 @@ final class AppStore {
     /// stays unguarded — snapshot ingestion is a trusted internal path
     /// (migration-shaped data, and later phases that pre-date
     /// materialization facts) and must not be materialization-gated.
-    func claim(atom: CapabilityAtom, categoryId: String, evidence: String, tags: [String], date: Date = .now) {
-        guard isMaterialized(categoryId) else { return }
+    /// Returns whether a claim was actually appended (false on the
+    /// materialization guard or the dedupe in `claim(snapshot:)`), so a
+    /// caller celebrating the claim (confetti/haptic) can check the store
+    /// actually accepted it instead of assuming every call succeeded.
+    @discardableResult
+    func claim(atom: CapabilityAtom, categoryId: String, evidence: String, tags: [String], date: Date = .now) -> Bool {
+        guard isMaterialized(categoryId) else { return false }
         let origin: ClaimOrigin = kb.atom(id: atom.id) != nil
             ? .knowledgeBase(atomId: atom.id)
             : .userAtom(atomId: atom.id)
-        claim(snapshot: CapabilityClaim(
+        return claim(snapshot: CapabilityClaim(
             id: UUID(),
             categoryId: categoryId,
             date: date,
@@ -366,23 +371,29 @@ final class AppStore {
     /// suggestion flow): a confirmed claim is materialization-worthy intent,
     /// so this puts the category on the board and then claims atomically.
     /// Browsing/navigation must never materialize — only this, on user
-    /// confirmation.
-    func claimMaterializingIfNeeded(atom: CapabilityAtom, categoryId: String, evidence: String, tags: [String], date: Date = .now) {
+    /// confirmation. Returns whether the claim itself was accepted (see
+    /// `claim(atom:...)`); materializing never fails.
+    @discardableResult
+    func claimMaterializingIfNeeded(atom: CapabilityAtom, categoryId: String, evidence: String, tags: [String], date: Date = .now) -> Bool {
         if !isMaterialized(categoryId),
            let category = effectiveCategories.first(where: { $0.id == categoryId }) {
             materialize(category: category)
         }
-        claim(atom: atom, categoryId: categoryId, evidence: evidence, tags: tags, date: date)
+        return claim(atom: atom, categoryId: categoryId, evidence: evidence, tags: tags, date: date)
     }
 
     /// General claim entry point (also used when re-playing snapshots).
-    /// Atom-backed claims dedupe on atom id; synthesized claims always append.
-    func claim(snapshot: CapabilityClaim) {
-        if let atomId = snapshot.origin.atomId, claimedAtomIds.contains(atomId) { return }
+    /// Atom-backed claims dedupe on atom id; synthesized claims always
+    /// append. Returns whether the claim was appended (false only on the
+    /// atom-id dedupe).
+    @discardableResult
+    func claim(snapshot: CapabilityClaim) -> Bool {
+        if let atomId = snapshot.origin.atomId, claimedAtomIds.contains(atomId) { return false }
         data.claims.append(snapshot)
         rebuildProjection()
         refreshStreak()
         save()
+        return true
     }
 
     var claimedAtomIds: Set<String> {

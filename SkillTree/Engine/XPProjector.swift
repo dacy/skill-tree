@@ -68,16 +68,10 @@ enum XPProjector {
         classifier: (String, [CategoryDescriptor]) -> [String: Int] = CategoryClassifier.awardMap,
         lens: Lens = .all
     ) -> [String: Int] {
-        var xp: [String: Int] = [:]
-        for entry in entries where lens.includes(date: entry.date, tags: entry.tags) {
-            for (categoryId, amount) in classifier(entry.text, categories) {
-                xp[categoryId, default: 0] += amount
-            }
-        }
-        for claim in claims where lens.includes(date: claim.date, tags: claim.tags) {
-            xp[claim.categoryId, default: 0] += claim.xp
-        }
-        return xp
+        computeWithEntryCounts(
+            entries: entries, claims: claims, categories: categories,
+            classifier: classifier, lens: lens
+        ).xp
     }
 
     /// categoryId -> number of lens-included entries the classifier maps to
@@ -88,13 +82,37 @@ enum XPProjector {
         classifier: (String, [CategoryDescriptor]) -> [String: Int] = CategoryClassifier.awardMap,
         lens: Lens = .all
     ) -> [String: Int] {
+        computeWithEntryCounts(
+            entries: entries, claims: [], categories: categories,
+            classifier: classifier, lens: lens
+        ).entryCounts
+    }
+
+    /// Both `compute` and `entryCounts` in a single pass over `entries`
+    /// (each classified exactly once) — callers like `emergingCategories`
+    /// that need both must not pay for two full classifier passes.
+    /// Accumulation semantics are identical to the standalone functions
+    /// above (which now delegate here): claims add to `xp` only, never to
+    /// `entryCounts`.
+    static func computeWithEntryCounts(
+        entries: [LogEntry],
+        claims: [CapabilityClaim],
+        categories: [CategoryDescriptor],
+        classifier: (String, [CategoryDescriptor]) -> [String: Int] = CategoryClassifier.awardMap,
+        lens: Lens = .all
+    ) -> (xp: [String: Int], entryCounts: [String: Int]) {
+        var xp: [String: Int] = [:]
         var counts: [String: Int] = [:]
         for entry in entries where lens.includes(date: entry.date, tags: entry.tags) {
-            for categoryId in classifier(entry.text, categories).keys {
+            for (categoryId, amount) in classifier(entry.text, categories) {
+                xp[categoryId, default: 0] += amount
                 counts[categoryId, default: 0] += 1
             }
         }
-        return counts
+        for claim in claims where lens.includes(date: claim.date, tags: claim.tags) {
+            xp[claim.categoryId, default: 0] += claim.xp
+        }
+        return (xp, counts)
     }
 
     /// Per-category XP movement between two projections, for the re-score

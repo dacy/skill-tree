@@ -134,6 +134,21 @@ import Testing
         ])
     }
 
+    @Test func computeWithEntryCountsMatchesTheTwoSeparateCalls() {
+        // Pins the single-pass combined helper (used by emergingCategories,
+        // which used to run compute + entryCounts as two full classifier
+        // passes) against the two standalone functions on the same fixture.
+        let entries = [promptEntry, backendEntry]
+        let claims = [claim(categoryId: "ai-engineering", xp: 100, on: "2026-05-01T10:00:00Z")]
+
+        let expectedXP = XPProjector.compute(entries: entries, claims: claims, categories: categories)
+        let expectedCounts = XPProjector.entryCounts(entries: entries, categories: categories)
+
+        let combined = XPProjector.computeWithEntryCounts(entries: entries, claims: claims, categories: categories)
+        #expect(combined.xp == expectedXP)
+        #expect(combined.entryCounts == expectedCounts)
+    }
+
     @Test func classifierParameterIsInjectable() {
         let stub: (String, [CategoryDescriptor]) -> [String: Int] = { _, _ in ["stubbed": 7] }
         let xp = XPProjector.compute(

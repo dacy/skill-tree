@@ -68,6 +68,42 @@ import Testing
         #expect(tree.node(id: "user-ai-eng-extra") != nil)
     }
 
+    /// `tree(for:)` ranks frontier relevance against `data.entries.prefix(
+    /// recentEntryWindow)` — a position-based "newest 30" cutoff, since
+    /// `addEntry` always inserts at index 0. This pins that the cutoff is
+    /// keyed on position (newest-first), not on scanning every entry ever
+    /// logged: the same keyword drops out of the ranking once >30 newer
+    /// entries push it past the window, and returns the moment it's
+    /// re-logged as the newest entry.
+    @Test func treeFrontierRankingUsesTheNewestEntriesWhenOverTheWindow() throws {
+        let store = freshStore()
+        store.addUserAtom(UserAtom(
+            id: "user-ai-eng-extra", categoryId: "ai-engineering",
+            title: "Ship an eval harness", detail: "d", evidencePrompt: "e",
+            tier: 1, capstoneEligible: false, xp: 30,
+            suggestKeywords: ["eval harness"]))
+
+        // The keyword entry is logged FIRST, so — since addEntry inserts at
+        // index 0 — it ends up OLDEST (last) once 30 more entries follow it.
+        store.addEntry(text: "built our eval harness for the agent", tags: [])
+        for i in 0..<AppStore.recentEntryWindow {
+            store.addEntry(text: "logged unrelated filler entry number \(i)", tags: [])
+        }
+        #expect(store.data.entries.count == AppStore.recentEntryWindow + 1)
+        #expect(store.data.entries.last?.text.contains("eval harness") == true)
+
+        // Pushed one past the 30-entry window: the atom it's the only signal
+        // for must not surface.
+        let staleTree = try #require(store.tree(for: "ai-engineering"))
+        #expect(staleTree.node(id: "user-ai-eng-extra") == nil)
+
+        // Re-logged as the newest entry (index 0, inside the window): the
+        // atom must surface again.
+        store.addEntry(text: "built our eval harness for the agent", tags: [])
+        let freshTree = try #require(store.tree(for: "ai-engineering"))
+        #expect(freshTree.node(id: "user-ai-eng-extra") != nil)
+    }
+
     @Test func lensScopedTreeRanksFrontierFromLensedEntriesOnly() throws {
         let store = freshStore()
         store.addUserAtom(UserAtom(

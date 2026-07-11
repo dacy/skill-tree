@@ -79,17 +79,25 @@ struct MilestoneSuggestionsView: View {
     /// already consider claimable, so there's nothing to preview-gate) and
     /// `materializesOnClaim: true`, so materialization happens atomically
     /// with the claim itself, only on "Mark as Achieved" confirmation
-    /// (`store.claimMaterializingIfNeeded`), never before. `tree` is
-    /// deliberately degenerate: it may not include this exact atom if it
-    /// falls outside the generated frontier window, in which case the node
-    /// renders with no prerequisites.
+    /// (`store.claimMaterializingIfNeeded`), never before.
+    ///
+    /// `tree` is ALWAYS the degenerate one-node tree built around this exact
+    /// atom — never the real generated tree, even when one exists. The two
+    /// rule systems disagree: V1's tier-claimable rule (`Classifier.swift`)
+    /// can surface a milestone (e.g. a tier-1 capstone) that the V2 topology
+    /// still considers locked (its prerequisites haven't been claimed). If
+    /// this passed the real tree, `ClaimDetailView` would render that node's
+    /// locked section — no claim button — a dead end for a suggestion the
+    /// user was just told they could act on. The degenerate tree has no
+    /// edges, so the node is always unlocked: a surfaced suggestion is always
+    /// actionable, honoring V1 claimability by design until the classifier
+    /// is retired in Phase C.
     @ViewBuilder
     private func destination(for milestoneId: String) -> some View {
         if let (categoryId, atom) = store.kb.atom(id: milestoneId),
            let category = store.effectiveCategories.first(where: { $0.id == categoryId }) {
             let node = TreeNode(atom: atom, slot: 0)
-            let tree = store.tree(for: categoryId)
-                ?? GeneratedTree(categoryId: categoryId, nodes: [node], edges: [])
+            let tree = GeneratedTree(categoryId: categoryId, nodes: [node], edges: [])
             ClaimDetailView(category: category, node: node, tree: tree, previewMode: false, materializesOnClaim: true)
         } else {
             ContentUnavailableView(

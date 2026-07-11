@@ -91,6 +91,12 @@ private struct EdgeShape: Shape {
 struct SkillGraphView: View {
     @Environment(AppStore.self) private var store
     let category: CategoryDescriptor
+    /// Which facts drive this tree's frontier relevance (spec §5). Board
+    /// cards always pass `.all`; a preview opened from a tag-lensed Emerging
+    /// row passes that tag so the ranking it previews matches the ranking
+    /// that surfaced it. Topology and unlock rules never change with the
+    /// lens — only which recent entries the frontier ranks against.
+    var lens: Lens = .all
 
     /// Seeded from the initializer, then flipped off in place the moment
     /// `materialize()` succeeds — no re-navigation needed, the same sheet
@@ -99,12 +105,13 @@ struct SkillGraphView: View {
     @State private var selectedNode: TreeNode?
     @State private var justMaterialized = false
 
-    init(category: CategoryDescriptor, previewMode: Bool = false) {
+    init(category: CategoryDescriptor, previewMode: Bool = false, lens: Lens = .all) {
         self.category = category
         self._previewMode = State(initialValue: previewMode)
+        self.lens = lens
     }
 
-    private var tree: GeneratedTree? { store.tree(for: category.id) }
+    private var tree: GeneratedTree? { store.tree(for: category.id, lens: lens) }
 
     var body: some View {
         VStack(spacing: 12) {

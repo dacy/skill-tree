@@ -218,11 +218,13 @@ struct ClaimDetailView: View {
     private func claimNode(atom: CapabilityAtom) {
         let trimmed = evidence.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        if materializesOnClaim {
-            store.claimMaterializingIfNeeded(atom: atom, categoryId: category.id, evidence: trimmed, tags: [])
-        } else {
-            store.claim(atom: atom, categoryId: category.id, evidence: trimmed, tags: [])
-        }
+        let accepted = materializesOnClaim
+            ? store.claimMaterializingIfNeeded(atom: atom, categoryId: category.id, evidence: trimmed, tags: [])
+            : store.claim(atom: atom, categoryId: category.id, evidence: trimmed, tags: [])
+        // Celebrate only when the store actually appended a claim — a
+        // rejected claim (materialization guard, atom-id dedupe) must not
+        // fire confetti/haptics for something that didn't happen.
+        guard accepted else { return }
         withAnimation(Theme.rewardSpring) {
             justClaimed = true
         }

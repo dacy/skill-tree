@@ -92,8 +92,8 @@ import Testing
         let store = freshStore()
         let (categoryId, atom) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
         store.materialize(category: try #require(store.effectiveCategories.first { $0.id == categoryId }))
-        store.claim(atom: atom, categoryId: categoryId, evidence: "first", tags: [])
-        store.claim(atom: atom, categoryId: categoryId, evidence: "again", tags: [])
+        #expect(store.claim(atom: atom, categoryId: categoryId, evidence: "first", tags: []) == true)
+        #expect(store.claim(atom: atom, categoryId: categoryId, evidence: "again", tags: []) == false)
         #expect(store.data.claims.count == 1)
         #expect(store.data.claims.first?.evidence == "first")
     }
@@ -148,7 +148,8 @@ import Testing
         let (categoryId, atom) = try #require(store.kb.atom(id: milestone.id))
         #expect(!store.isMaterialized(categoryId))
 
-        store.claimMaterializingIfNeeded(atom: atom, categoryId: categoryId, evidence: "recital video", tags: [])
+        let accepted = store.claimMaterializingIfNeeded(atom: atom, categoryId: categoryId, evidence: "recital video", tags: [])
+        #expect(accepted == true)
         #expect(store.isMaterialized(domain.id))
         #expect(store.data.claims.count == 1)
         #expect(store.data.claims.first?.origin == .knowledgeBase(atomId: "music-t1-m1"))
@@ -157,7 +158,7 @@ import Testing
         // still refuses a category the helper above never touched.
         let (otherCategoryId, otherAtom) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
         #expect(!store.isMaterialized(otherCategoryId))
-        store.claim(atom: otherAtom, categoryId: otherCategoryId, evidence: "e", tags: [])
+        #expect(store.claim(atom: otherAtom, categoryId: otherCategoryId, evidence: "e", tags: []) == false)
         #expect(store.data.claims.count == 1)
         #expect(!store.isMaterialized(otherCategoryId))
     }
@@ -223,13 +224,13 @@ import Testing
         let (categoryId, atom) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
         #expect(!store.isMaterialized(categoryId))
 
-        store.claim(atom: atom, categoryId: categoryId, evidence: "e", tags: [])
+        #expect(store.claim(atom: atom, categoryId: categoryId, evidence: "e", tags: []) == false)
         #expect(store.data.claims.isEmpty)
         #expect(store.xp(for: categoryId) == 0)
 
         let category = try #require(store.effectiveCategories.first { $0.id == categoryId })
         store.materialize(category: category)
-        store.claim(atom: atom, categoryId: categoryId, evidence: "e", tags: [])
+        #expect(store.claim(atom: atom, categoryId: categoryId, evidence: "e", tags: []) == true)
         #expect(store.data.claims.count == 1)
         #expect(store.xp(for: categoryId) == atom.xp)
     }

@@ -37,12 +37,12 @@ extension AppStore {
 
     /// Categories the projection detects in the log that aren't on the board:
     /// projected XP > 0, ranked richest first. Powers the Emerging section.
+    /// Single classifier pass over `data.entries` (`computeWithEntryCounts`)
+    /// — this used to run two full passes (`compute` + `entryCounts`).
     func emergingCategories(lens: Lens) -> [(category: CategoryDescriptor, xp: Int, entryCount: Int)] {
         let categories = effectiveCategories
-        let xp = XPProjector.compute(
+        let (xp, counts) = XPProjector.computeWithEntryCounts(
             entries: data.entries, claims: data.claims, categories: categories, lens: lens)
-        let counts = XPProjector.entryCounts(
-            entries: data.entries, categories: categories, lens: lens)
         return categories
             .filter { !isMaterialized($0.id) && xp[$0.id, default: 0] > 0 }
             .map { (category: $0, xp: xp[$0.id] ?? 0, entryCount: counts[$0.id] ?? 0) }

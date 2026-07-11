@@ -23,20 +23,25 @@ struct SkillGridView: View {
 
     private var lens: Lens { lensTag.map { Lens(tag: $0) } ?? .all }
 
-    private var emerging: [(category: CategoryDescriptor, xp: Int, entryCount: Int)] {
-        store.emergingCategories(lens: lens)
-    }
-
-    /// Whether anything has emerged under *any* lens — gates the whole
-    /// Emerging block (chips, header, rows). A tag filter that narrows the
-    /// *current* list to zero still leaves the chip row up (see
-    /// `emergingSection`), so a filter choice never strands the user with
-    /// no way back to "All".
-    private var hasAnyEmerging: Bool {
-        !store.emergingCategories(lens: .all).isEmpty
+    /// One category id plus the lens whose ranking a tap should preview —
+    /// board cards always carry `.all` (spec §5's lens applies to Emerging
+    /// previews, not the board); Emerging rows carry the row list's current
+    /// lens, so the graph a tap opens ranks its frontier the same way the
+    /// row that surfaced it did.
+    private struct SkillDestination: Hashable {
+        let categoryId: String
+        let lens: Lens
     }
 
     var body: some View {
+        // Computed once per body evaluation and reused below — each call is
+        // a single classifier pass (XPProjector.computeWithEntryCounts), but
+        // computed-property call sites would still add up to more than two
+        // passes per render.
+        let all = store.emergingCategories(lens: .all)
+        let hasAnyEmerging = !all.isEmpty
+        let emerging = lensTag == nil ? all : store.emergingCategories(lens: lens)
+
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
@@ -47,10 +52,14 @@ struct SkillGridView: View {
                                 .foregroundStyle(.tertiary)
                             Text("Your board is empty")
                                 .font(.subheadline.weight(.semibold))
-                            Text("Log what you do, then materialize a skill from Emerging below.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
+                            Text(
+                                hasAnyEmerging
+                                    ? "Log what you do, then materialize a skill from Emerging below."
+                                    : "Log what you do — skills will emerge here."
+                            )
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 28)
@@ -60,7 +69,7 @@ struct SkillGridView: View {
                             spacing: Theme.cardSpacing
                         ) {
                             ForEach(orderedDomains) { domain in
-                                NavigationLink(value: domain.id) {
+                                NavigationLink(value: SkillDestination(categoryId: domain.id, lens: .all)) {
                                     DomainCard(domain: domain)
                                 }
                                 .buttonStyle(.plain)
@@ -69,7 +78,7 @@ struct SkillGridView: View {
                     }
 
                     if hasAnyEmerging {
-                        emergingSection
+                        emergingSection(emerging: emerging)
                     }
                 }
                 .padding(.horizontal)
@@ -77,15 +86,19 @@ struct SkillGridView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Skills")
-            .navigationDestination(for: String.self) { domainId in
+            .navigationDestination(for: SkillDestination.self) { destination in
                 // V1 relic gone from the grid: every card now opens the
                 // generated graph. Unmaterialized categories (domains the
                 // user hasn't put on their board yet, including emerging
                 // rows below — they're unmaterialized by definition) open
                 // in preview: claims and history already exist as facts and
                 // light up the moment the category is materialized.
-                if let category = store.effectiveCategories.first(where: { $0.id == domainId }) {
-                    SkillGraphView(category: category, previewMode: !store.isMaterialized(domainId))
+                if let category = store.effectiveCategories.first(where: { $0.id == destination.categoryId }) {
+                    SkillGraphView(
+                        category: category,
+                        previewMode: !store.isMaterialized(destination.categoryId),
+                        lens: destination.lens
+                    )
                 }
             }
         }
@@ -94,7 +107,7 @@ struct SkillGridView: View {
     // MARK: Emerging
 
     @ViewBuilder
-    private var emergingSection: some View {
+    private func emergingSection(emerging: [(category: CategoryDescriptor, xp: Int, entryCount: Int)]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             tagFilterRow
 
@@ -108,7 +121,7 @@ struct SkillGridView: View {
             } else {
                 VStack(spacing: 8) {
                     ForEach(emerging, id: \.category.id) { item in
-                        NavigationLink(value: item.category.id) {
+                        NavigationLink(value: SkillDestination(categoryId: item.category.id, lens: lens)) {
                             EmergingRow(category: item.category, xp: item.xp, entryCount: item.entryCount)
                         }
                         .buttonStyle(.plain)
