@@ -3,6 +3,7 @@ import SwiftUI
 /// The character sheet: who you are becoming, in numbers you earned.
 struct ProfileView: View {
     @Environment(AppStore.self) private var store
+    @Environment(ModelManager.self) private var modelManager
 
     /// Cached so the (expensive) ImageRenderer runs only when the underlying
     /// stats change — not on every body evaluation, which is what eagerly
@@ -20,6 +21,7 @@ struct ProfileView: View {
                 VStack(spacing: Theme.cardSpacing) {
                     characterCard
                     statsRow
+                    logInterpreterCard
                     topSkills
                     badgeWall
                 }
@@ -170,6 +172,77 @@ struct ProfileView: View {
         }
     }
 
+    // MARK: - Log interpreter
+
+    private var logInterpreterCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Image(systemName: "sparkle")
+                    .font(.subheadline)
+                    .foregroundStyle(.purple)
+                Text("Log interpreter")
+                    .font(.headline)
+                Spacer()
+                Text(interpreterStatusText)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            switch modelManager.state {
+            case .notDownloaded:
+                Button {
+                    modelManager.startDownload()
+                } label: {
+                    Label("Download (\(modelManager.spec.sizeMB) MB)", systemImage: "arrow.down.circle")
+                        .font(.subheadline.weight(.medium))
+                }
+                if let error = modelManager.lastError {
+                    Text(error)
+                        .font(.caption2)
+                        .foregroundStyle(.red)
+                }
+            case .downloading(let progress):
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView(value: progress)
+                    Button("Cancel") { modelManager.cancelDownload() }
+                        .font(.caption)
+                }
+            case .ready:
+                Toggle("Use on-device AI", isOn: Binding(
+                    get: { store.data.profile.useLLMInterpreter },
+                    set: { store.setUseLLMInterpreter($0) }
+                ))
+                .font(.subheadline)
+                Button(role: .destructive) {
+                    modelManager.deleteModel()
+                    store.clearClassifications()
+                } label: {
+                    Label("Remove model", systemImage: "trash")
+                        .font(.caption)
+                }
+            case .unsupported:
+                Text("This device doesn't have enough memory to run the on-device model.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Text("Entries are interpreted on this iPhone. They never leave it.")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private var interpreterStatusText: String {
+        switch modelManager.state {
+        case .notDownloaded: "Not downloaded"
+        case .downloading: "Downloading…"
+        case .ready: modelManager.canRunModel ? "Ready" : "Paused — low memory"
+        case .unsupported: "Unavailable"
+        }
+    }
+
     // MARK: - Share card rendering
 
     @MainActor
@@ -257,4 +330,5 @@ struct StatTile: View {
 #Preview {
     ProfileView()
         .environment(AppStore())
+        .environment(ModelManager())
 }
