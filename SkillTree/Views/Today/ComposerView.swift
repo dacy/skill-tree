@@ -16,11 +16,15 @@ struct ComposerView: View {
     @State private var text = ""
     @State private var tags: [String] = []
     @State private var tagText = ""
+    /// Latest on-device refinement and the exact text it was computed for.
+    @State private var refinement: (text: String, classification: EntryClassification)?
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                ComposerFields(text: $text, tags: $tags, tagText: $tagText)
+                ComposerFields(text: $text, tags: $tags, tagText: $tagText, onRefined: { text, classification in
+                    refinement = (text, classification)
+                })
                     .padding()
             }
             .background(Color(.systemGroupedBackground))
@@ -56,7 +60,11 @@ struct ComposerView: View {
             content: store.content,
             completedMilestoneIds: store.completedMilestoneIds
         ).suggestions.filter { awardedIds.contains($0.domain.id) }
-        let delta = store.addEntry(text: trimmed, tags: tags)
+        // Use the refinement only if it was computed for exactly the text
+        // being saved; otherwise the keyword classifier scores the entry and
+        // the background sweep upgrades it later. Never wait for the model.
+        let classification = refinement?.text == trimmed ? refinement?.classification : nil
+        let delta = store.addEntry(text: trimmed, tags: tags, classification: classification)
         dismiss()
         onLogged(delta, relevant)
     }
@@ -69,15 +77,22 @@ struct ComposerView: View {
 /// is recomputed independently at save time by whoever owns the bindings.
 struct ComposerFields: View {
     @Environment(AppStore.self) private var store
+    @Environment(ModelManager.self) private var modelManager
 
     @Binding var text: String
     @Binding var tags: [String]
     @Binding var tagText: String
     var placeholder = "I rehearsed my conference talk twice and tightened the opening…"
     var autofocus = true
+    /// Called when an on-device refinement lands, with the exact text it was
+    /// computed for — hosts pass it to addEntry(classification:) if the text
+    /// is unchanged at save time. Saving never waits for this.
+    var onRefined: ((String, EntryClassification) -> Void)? = nil
 
     @State private var preview: [(categoryId: String, xp: Int)] = []
     @State private var matchedKeywords: [String: [String]] = [:]
+    @State private var refined: EntryClassification?
+    @State private var llmTask: Task<Void, Never>?
     @FocusState private var editorFocused: Bool
 
     var body: some View {
@@ -91,12 +106,36 @@ struct ComposerFields: View {
             recomputePreview(text)
             if autofocus { editorFocused = true }
         }
+        .onDisappear { llmTask?.cancel() }
     }
 
     private func recomputePreview(_ value: String) {
         let result = CategoryClassifier.classify(value, categories: store.effectiveCategories)
         preview = result.awards
         matchedKeywords = result.matchedKeywords
+        refined = nil
+        scheduleRefinement(for: value)
+    }
+
+    /// Runs the on-device LLM after a 1 s typing pause. Keyword chips are
+    /// already live; if the refinement lands before save it replaces the
+    /// preview. Every failure silently keeps the keyword result.
+    private func scheduleRefinement(for value: String) {
+        llmTask?.cancel()
+        guard store.data.profile.useLLMInterpreter,
+              modelManager.isReady,
+              !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return }
+        let categories = store.effectiveCategories
+        llmTask = Task {
+            try? await Task.sleep(for: .seconds(1))     // debounce
+            guard !Task.isCancelled, let runtime = modelManager.runtime() else { return }
+            let result = await LLMEntryClassifier(runtime: runtime)
+                .classifyWithReasons(value, categories: categories)
+            guard !Task.isCancelled, !result.isEmpty else { return }
+            refined = result
+            onRefined?(value, result)
+        }
     }
 
     private var editor: some View {
@@ -118,7 +157,7 @@ struct ComposerFields: View {
             Text("Skills this feeds")
                 .font(.subheadline.weight(.semibold))
 
-            if preview.isEmpty && text.count > 2 {
+            if displayedAwards.isEmpty && text.count > 2 {
                 Text("No skill detected yet — log it anyway, I'll keep figuring out where this fits.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -128,22 +167,49 @@ struct ComposerFields: View {
                 columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)],
                 alignment: .leading, spacing: 8
             ) {
-                ForEach(preview, id: \.categoryId) { award in
+                ForEach(displayedAwards, id: \.categoryId) { award in
                     if let category = store.effectiveCategories.first(where: { $0.id == award.categoryId }) {
                         CategoryPreviewChip(category: category, xp: award.xp)
                     }
                 }
             }
 
-            if !matchedExplanation.isEmpty {
-                Text(matchedExplanation)
+            if refined != nil {
+                Text("✦ Refined on-device")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.purple)
+            }
+
+            if !explanation.isEmpty {
+                Text(explanation)
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
         }
     }
 
-    private var matchedExplanation: String {
+    /// The chips on screen: the LLM refinement when it has landed, otherwise
+    /// the instant keyword preview. Sorted XP-desc, ties by id, so the order
+    /// is stable across refinements.
+    private var displayedAwards: [(categoryId: String, xp: Int)] {
+        guard let refined else { return preview }
+        return refined.awards
+            .sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
+            .map { (categoryId: $0.key, xp: $0.value) }
+    }
+
+    /// Transparency line under the chips: the LLM's reasons when a
+    /// refinement is showing, otherwise the matched keywords.
+    private var explanation: String {
+        if let refined {
+            let parts = displayedAwards.compactMap { award -> String? in
+                guard let reason = refined.reasons[award.categoryId],
+                      let category = store.effectiveCategories.first(where: { $0.id == award.categoryId })
+                else { return nil }
+                return "\(category.name): \(reason)"
+            }
+            return parts.joined(separator: " · ")
+        }
         let parts = preview.compactMap { award -> String? in
             guard let hits = matchedKeywords[award.categoryId], !hits.isEmpty,
                   let category = store.effectiveCategories.first(where: { $0.id == award.categoryId })
@@ -269,6 +335,7 @@ private struct CategoryPreviewChip: View {
 #Preview {
     ComposerView { _, _ in }
         .environment(AppStore())
+        .environment(ModelManager())
 }
 
 #Preview("ComposerFields (embedded, no sheet chrome)") {
@@ -283,5 +350,21 @@ private struct CategoryPreviewChip: View {
             }
         }
     }
-    return Harness().environment(AppStore())
+    return Harness()
+        .environment(AppStore())
+        .environment(ModelManager())
+}
+
+#Preview("Refined on-device (mock LLM)") {
+    let manager = ModelManager()
+    manager.injectRuntime(LLMRuntime(
+        modelURL: URL(fileURLWithPath: "/dev/null"),
+        makeSession: { _, _ in
+            PreviewLLMSession { _, _ in
+                "{\"awards\":[{\"categoryId\":\"software-engineering\",\"xp\":25,\"reason\":\"reviewed and paired on real code\"}]}"
+            }
+        }))
+    return ComposerView { _, _ in }
+        .environment(AppStore())
+        .environment(manager)
 }

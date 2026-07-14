@@ -342,6 +342,7 @@ private struct EmergingPickCard: View {
 #Preview {
     OnboardingView()
         .environment(AppStore())
+        .environment(ModelManager())
 }
 
 #Preview("Step 3 — emerging picks") {
@@ -353,5 +354,7 @@ private struct EmergingPickCard: View {
     store.addEntry(
         text: "Refactored the backend and reviewed a pull request from my teammate",
         tags: ["side-project"])
-    return OnboardingView(initialStep: 2).environment(store)
+    return OnboardingView(initialStep: 2)
+        .environment(store)
+        .environment(ModelManager())
 }
