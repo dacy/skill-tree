@@ -7,6 +7,7 @@ import SwiftUI
 struct SkillGridView: View {
     @Environment(AppStore.self) private var store
     @State private var lensTag: String?
+    @State private var showMakeSense = false
 
     private var orderedDomains: [SkillDomain] {
         let focus = store.data.profile.focusDomainIds
@@ -77,7 +78,7 @@ struct SkillGridView: View {
                         }
                     }
 
-                    if hasAnyEmerging {
+                    if hasAnyEmerging || !store.data.entries.isEmpty {
                         emergingSection(emerging: emerging)
                     }
                 }
@@ -111,11 +112,22 @@ struct SkillGridView: View {
         VStack(alignment: .leading, spacing: 12) {
             tagFilterRow
 
-            Text("Emerging — detected in your log")
-                .font(.headline)
+            HStack {
+                Text("Emerging — detected in your log")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    showMakeSense = true
+                } label: {
+                    Label("Make sense of my log", systemImage: "wand.and.stars")
+                        .font(.caption.weight(.medium))
+                }
+            }
 
             if emerging.isEmpty {
-                Text("Nothing emerging under this tag yet")
+                Text(lensTag == nil
+                    ? "Nothing emerging yet — try \"Make sense of my log\""
+                    : "Nothing emerging under this tag yet")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -128,6 +140,9 @@ struct SkillGridView: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showMakeSense) {
+            MakeSenseView(lens: lens)
         }
     }
 
@@ -286,6 +301,7 @@ private struct TagFilterChip: View {
 #Preview {
     SkillGridView()
         .environment(AppStore())
+        .environment(ModelManager())
 }
 
 #Preview("With emerging categories") {
@@ -297,5 +313,7 @@ private struct TagFilterChip: View {
     store.addEntry(
         text: "Refactored the backend and reviewed a pull request from my teammate",
         tags: ["side-project"])
-    return SkillGridView().environment(store)
+    return SkillGridView()
+        .environment(store)
+        .environment(ModelManager())
 }

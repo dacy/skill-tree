@@ -69,7 +69,14 @@ extension AppStore {
     /// clusters to unmaterialized categories via anchor-text embeddings.
     /// Computed on demand; nothing is stored.
     func suggestedCategories(lens: Lens, embedding: SentenceEmbedding) -> [CategorySuggestion] {
-        SuggestionEngine.suggestions(
+        makeSenseAnalysis(lens: lens, embedding: embedding).matched
+    }
+
+    /// Full "Make sense of my log" pass: cluster-to-category matches plus
+    /// the unmatched clusters Phase C's LLM names. Computed on demand;
+    /// nothing is stored.
+    func makeSenseAnalysis(lens: Lens, embedding: SentenceEmbedding) -> SuggestionAnalysis {
+        SuggestionEngine.analysis(
             entries: data.entries,
             categories: effectiveCategories.filter { !isMaterialized($0.id) },
             embedding: embedding,

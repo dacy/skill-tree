@@ -106,6 +106,31 @@ struct UserCategory: Codable, Hashable, Identifiable {
     var anchorText: String { description }
 }
 
+extension UserCategory {
+    /// Stable slug id for a user-created category ("Home Repair" ->
+    /// "user-home-repair"), uniquified against the existing id set.
+    static func makeId(name: String, existingIds: Set<String>) -> String {
+        var slug = ""
+        var lastWasDash = false
+        for ch in name.lowercased() {
+            if ch.isLetter || ch.isNumber {
+                slug.append(ch)
+                lastWasDash = false
+            } else if !lastWasDash && !slug.isEmpty {
+                slug.append("-")
+                lastWasDash = true
+            }
+        }
+        while slug.hasSuffix("-") { slug.removeLast() }
+        if slug.isEmpty { slug = "skill" }
+        let base = "user-\(slug)"
+        if !existingIds.contains(base) { return base }
+        var counter = 2
+        while existingIds.contains("\(base)-\(counter)") { counter += 1 }
+        return "\(base)-\(counter)"
+    }
+}
+
 /// A capability atom owned by the user, attached to any category (their own
 /// or a knowledge-base one). Same schema as KB atoms plus the attachment.
 struct UserAtom: Codable, Hashable, Identifiable {

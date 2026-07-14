@@ -247,7 +247,9 @@ struct SkillGraphView: View {
             Image(systemName: "sparkles")
                 .font(.largeTitle)
                 .foregroundStyle(.secondary)
-            Text("No milestones here yet — add your own or keep logging")
+            Text(category.source == .userDefined
+                ? "No milestone ladder yet — keep logging, and this skill keeps tallying XP. You'll author its milestones when the editor arrives."
+                : "No milestones here yet — add your own or keep logging")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

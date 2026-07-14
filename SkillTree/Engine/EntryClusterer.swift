@@ -117,14 +117,23 @@ struct CategorySuggestion: Identifiable, Hashable {
     var id: String { category.id }
 }
 
+/// The full "Make sense of my log" result: clusters that matched a known
+/// category, and clusters that matched nothing — Phase C's local LLM names
+/// the latter so they can become user categories.
+struct SuggestionAnalysis {
+    var matched: [CategorySuggestion]
+    var unmatched: [EntryCluster]
+}
+
 /// Matches entry clusters to categories via anchor-text embeddings (spec §6).
-/// Clusters below the match threshold are dropped in this phase (Phase C's
-/// local LLM will name them instead).
 enum SuggestionEngine {
 
     /// Cosine similarity a cluster centroid must reach against a category's
     /// anchor text to count as a match.
     static let matchThreshold: Float = 0.6
+
+    /// Unmatched clusters smaller than this are noise, not a nameable skill.
+    static let minUnmatchedClusterSize = 2
 
     static func suggestions(
         entries: [LogEntry],
@@ -132,14 +141,24 @@ enum SuggestionEngine {
         embedding: SentenceEmbedding,
         lens: Lens
     ) -> [CategorySuggestion] {
+        analysis(entries: entries, categories: categories, embedding: embedding, lens: lens).matched
+    }
+
+    static func analysis(
+        entries: [LogEntry],
+        categories: [CategoryDescriptor],
+        embedding: SentenceEmbedding,
+        lens: Lens
+    ) -> SuggestionAnalysis {
         let clusters = EntryClusterer.clusters(entries: entries, embedding: embedding, lens: lens)
-        guard !clusters.isEmpty else { return [] }
+        guard !clusters.isEmpty else { return SuggestionAnalysis(matched: [], unmatched: []) }
 
         let anchors: [(category: CategoryDescriptor, vector: [Float])] = categories.compactMap { category in
             embedding.vector(for: category.anchorText).map { (category, $0) }
         }
 
         var entryIdsByCategory: [String: [UUID]] = [:]
+        var unmatched: [EntryCluster] = []
         for cluster in clusters {
             var best: (category: CategoryDescriptor, similarity: Float)?
             for anchor in anchors {
@@ -150,14 +169,18 @@ enum SuggestionEngine {
             }
             if let best {
                 entryIdsByCategory[best.category.id, default: []] += cluster.entryIds
+            } else if cluster.entryIds.count >= minUnmatchedClusterSize {
+                unmatched.append(cluster)
             }
         }
 
-        // Categories keep their input order (KB order, then user categories).
-        return categories.compactMap { category in
+        // Categories keep their input order (KB order, then user categories);
+        // unmatched clusters keep EntryClusterer's largest-first order.
+        let matched = categories.compactMap { category in
             entryIdsByCategory[category.id].map {
                 CategorySuggestion(category: category, entryIds: $0)
             }
         }
+        return SuggestionAnalysis(matched: matched, unmatched: unmatched)
     }
 }
