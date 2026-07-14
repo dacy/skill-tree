@@ -15,6 +15,8 @@ final class AppStore {
     /// or a classifier/category-set upgrade); TodayView presents it once.
     private(set) var pendingRescoreSummary: [RescoreDelta]?
     private var projection: ProjectionCache
+    /// Per-entry LLM classification cache (Phase C). A cache, never a fact.
+    private(set) var classifications: ClassificationCache
     private let fileURL: URL
     /// True when a V1 file was found but the knowledge base failed to load:
     /// migrating then would degrade every completion to a synthesized claim.
@@ -49,23 +51,31 @@ final class AppStore {
         let stampHash = XPProjector.categorySetHash(ids: categories.map(\.id))
         let cacheURL = Self.projectionCacheURL(for: url)
         let cached = Self.loadProjection(from: cacheURL)
+        let classifications = Self.loadClassifications(from: Self.classificationCacheURL(for: url))
+        self.classifications = classifications
+        let cachedAwards = classifications.validAwards(
+            classifierVersion: XPProjector.classifierVersion, categorySetHash: stampHash)
 
         if let oldEntryXP = loaded.migratedOldEntryXP {
             // One-time V1 re-score: stored awards vs the fresh entry-only
             // projection (claim XP carried over unchanged, so it cancels out).
             let entryOnly = XPProjector.compute(
-                entries: loaded.data.entries, claims: [], categories: categories)
+                entries: loaded.data.entries, claims: [], categories: categories,
+                cachedAwards: cachedAwards)
             let diff = XPProjector.rescoreDiff(old: oldEntryXP, new: entryOnly)
             self.pendingRescoreSummary = diff.isEmpty ? nil : diff
             self.projection = ProjectionCache(
                 classifierVersion: XPProjector.classifierVersion,
                 categorySetHash: stampHash,
+                classificationsHash: classifications.fingerprint,
                 xpByCategory: XPProjector.compute(
-                    entries: loaded.data.entries, claims: loaded.data.claims, categories: categories))
+                    entries: loaded.data.entries, claims: loaded.data.claims, categories: categories,
+                    cachedAwards: cachedAwards))
             Self.saveProjection(projection, to: cacheURL)
         } else if let cached,
                   cached.classifierVersion == XPProjector.classifierVersion,
-                  cached.categorySetHash == stampHash {
+                  cached.categorySetHash == stampHash,
+                  cached.classificationsHash == classifications.fingerprint {
             self.pendingRescoreSummary = nil
             self.projection = cached
         } else {
@@ -74,8 +84,10 @@ final class AppStore {
             let fresh = ProjectionCache(
                 classifierVersion: XPProjector.classifierVersion,
                 categorySetHash: stampHash,
+                classificationsHash: classifications.fingerprint,
                 xpByCategory: XPProjector.compute(
-                    entries: loaded.data.entries, claims: loaded.data.claims, categories: categories))
+                    entries: loaded.data.entries, claims: loaded.data.claims, categories: categories,
+                    cachedAwards: cachedAwards))
             if let cached {
                 let diff = XPProjector.rescoreDiff(old: cached.xpByCategory, new: fresh.xpByCategory)
                 self.pendingRescoreSummary = diff.isEmpty ? nil : diff
@@ -119,6 +131,15 @@ final class AppStore {
         let stem = fileURL.deletingPathExtension().lastPathComponent
         return fileURL.deletingLastPathComponent()
             .appendingPathComponent("\(stem)-projection.json")
+    }
+
+    /// `skilltree-user-data.json` -> `skilltree-user-data-classifications.json`,
+    /// next to the projection cache. A cache, never a fact: deleting it only
+    /// forces a visible projection rebuild.
+    static func classificationCacheURL(for fileURL: URL) -> URL {
+        let stem = fileURL.deletingPathExtension().lastPathComponent
+        return fileURL.deletingLastPathComponent()
+            .appendingPathComponent("\(stem)-classifications.json")
     }
 
     private static func decoder() -> JSONDecoder {
@@ -190,6 +211,19 @@ final class AppStore {
         try? raw.write(to: url, options: .atomic)
     }
 
+    private static func loadClassifications(from url: URL) -> ClassificationCache {
+        guard let raw = try? Data(contentsOf: url),
+              let cache = try? decoder().decode(ClassificationCache.self, from: raw)
+        else { return .empty }
+        return cache
+    }
+
+    private func saveClassifications() {
+        guard !migrationDeferred else { return }
+        guard let raw = try? Self.encoder().encode(classifications) else { return }
+        try? raw.write(to: Self.classificationCacheURL(for: fileURL), options: .atomic)
+    }
+
     // MARK: - Categories
 
     /// The category set classification and projection run over: knowledge
@@ -232,10 +266,15 @@ final class AppStore {
 
     /// Adding a category changes the category-set stamp, so the projection
     /// rebuilds immediately (and the persisted stamp stays consistent).
+    /// Every cached LLM classification is stamp-invalidated by the new set —
+    /// XP falls back to keywords until the sweep re-classifies — so any
+    /// movement surfaces through the re-score alert like every other shift.
     func addUserCategory(_ category: UserCategory) {
         guard !data.userCategories.contains(where: { $0.id == category.id }) else { return }
         data.userCategories.append(category)
+        let old = projection.xpByCategory
         rebuildProjection()
+        appendRescoreDiff(from: old, to: projection.xpByCategory)
         save()
     }
 
@@ -267,7 +306,8 @@ final class AppStore {
     func xpMap(lens: Lens) -> [String: Int] {
         XPProjector.compute(
             entries: data.entries, claims: data.claims,
-            categories: effectiveCategories, lens: lens)
+            categories: effectiveCategories,
+            cachedAwards: currentCachedAwards, lens: lens)
     }
 
     /// Rank in a category from claims alone: the name of the highest tier
@@ -285,13 +325,112 @@ final class AppStore {
 
     private func rebuildProjection() {
         let categories = effectiveCategories
+        let stampHash = XPProjector.categorySetHash(ids: categories.map(\.id))
         projection = ProjectionCache(
             classifierVersion: XPProjector.classifierVersion,
-            categorySetHash: XPProjector.categorySetHash(ids: categories.map(\.id)),
+            categorySetHash: stampHash,
+            classificationsHash: classifications.fingerprint,
             xpByCategory: XPProjector.compute(
-                entries: data.entries, claims: data.claims, categories: categories))
+                entries: data.entries, claims: data.claims, categories: categories,
+                cachedAwards: classifications.validAwards(
+                    classifierVersion: XPProjector.classifierVersion,
+                    categorySetHash: stampHash)))
         guard !migrationDeferred else { return }
         Self.saveProjection(projection, to: Self.projectionCacheURL(for: fileURL))
+    }
+
+    // MARK: - Classification cache (Phase C)
+
+    /// The classification cache's valid awards under the CURRENT stamps —
+    /// the same map rebuildProjection() consults. Every projection surface
+    /// (board cache, lens queries, Emerging) must read the same cache, or
+    /// Emerging previews would disagree with post-materialize XP.
+    var currentCachedAwards: [UUID: [String: Int]] {
+        classifications.validAwards(
+            classifierVersion: XPProjector.classifierVersion,
+            categorySetHash: XPProjector.categorySetHash(ids: effectiveCategories.map(\.id)))
+    }
+
+    func classificationRecord(for entryId: UUID) -> EntryClassificationRecord? {
+        classifications.records[entryId]
+    }
+
+    /// Entries with no stamp-valid cached classification, newest first —
+    /// the background sweep's work queue.
+    func uncachedEntryIds(limit: Int) -> [UUID] {
+        guard limit > 0 else { return [] }
+        let stamp = XPProjector.categorySetHash(ids: effectiveCategories.map(\.id))
+        var ids: [UUID] = []
+        for entry in data.entries {
+            if let record = classifications.records[entry.id],
+               record.classifierVersion == XPProjector.classifierVersion,
+               record.categorySetHash == stamp {
+                continue
+            }
+            ids.append(entry.id)
+            if ids.count == limit { break }
+        }
+        return ids
+    }
+
+    func entry(id: UUID) -> LogEntry? {
+        data.entries.first { $0.id == id }
+    }
+
+    /// An explicit classification event: stamps and persists a batch of LLM
+    /// results, rebuilds the projection, and surfaces any XP movement through
+    /// the same alert as every other re-score. Results for unknown entry ids
+    /// (deleted mid-sweep) are dropped.
+    func storeClassifications(_ results: [UUID: EntryClassification]) {
+        let stamp = XPProjector.categorySetHash(ids: effectiveCategories.map(\.id))
+        let entryIds = Set(data.entries.map(\.id))
+        var changed = false
+        for (id, classification) in results where entryIds.contains(id) && !classification.isEmpty {
+            classifications.records[id] = EntryClassificationRecord(
+                awards: classification.awards,
+                reasons: classification.reasons,
+                classifierVersion: XPProjector.classifierVersion,
+                categorySetHash: stamp,
+                source: .llm)
+            changed = true
+        }
+        guard changed else { return }
+        saveClassifications()
+        let old = projection.xpByCategory
+        rebuildProjection()
+        appendRescoreDiff(from: old, to: projection.xpByCategory)
+    }
+
+    /// Empties the per-entry classification cache and re-scores visibly —
+    /// the user-facing revert to transparent keyword-only scoring.
+    func clearClassifications() {
+        guard !classifications.records.isEmpty else { return }
+        let old = projection.xpByCategory
+        classifications = .empty
+        saveClassifications()
+        rebuildProjection()
+        appendRescoreDiff(from: old, to: projection.xpByCategory)
+        save()
+    }
+
+    /// Folds a fresh diff into any not-yet-presented summary (per-category
+    /// deltas sum; zeros drop), so back-to-back sweep batches read as one
+    /// upgrade event instead of a stack of alerts. (Kept as explicit loops —
+    /// the chained-expression version times out the type checker.)
+    private func appendRescoreDiff(from old: [String: Int], to new: [String: Int]) {
+        let diff = XPProjector.rescoreDiff(old: old, new: new)
+        guard !diff.isEmpty else { return }
+        guard let pending = pendingRescoreSummary else {
+            pendingRescoreSummary = diff
+            return
+        }
+        var merged: [String: Int] = [:]
+        for delta in pending { merged[delta.categoryId] = delta.delta }
+        for delta in diff { merged[delta.categoryId, default: 0] += delta.delta }
+        // rescoreDiff(old:new:) already drops zeros and sorts; reuse it by
+        // expressing the merged deltas as a diff against zero.
+        let combined = XPProjector.rescoreDiff(old: [:], new: merged)
+        pendingRescoreSummary = combined.isEmpty ? nil : combined
     }
 
     func clearRescoreSummary() {
@@ -302,10 +441,24 @@ final class AppStore {
 
     /// Saves the entry as a pure fact (text + tags; zero matched skills is
     /// fine) and returns the projected XP delta it caused, for the toast.
+    /// `classification` is an optional LLM refinement computed for exactly
+    /// this text before saving (composer path): it is cached as an explicit
+    /// classification event so the toast delta matches the refined chips.
+    /// Saving never waits for one — nil means the keyword classifier scores
+    /// the entry until the background sweep catches up.
     @discardableResult
-    func addEntry(text: String, tags: [String], date: Date = .now) -> Int {
+    func addEntry(text: String, tags: [String], classification: EntryClassification? = nil, date: Date = .now) -> Int {
         let entry = LogEntry(id: UUID(), date: date, text: text, tags: Self.normalized(tags: tags))
         data.entries.insert(entry, at: 0)
+        if let classification, !classification.isEmpty {
+            classifications.records[entry.id] = EntryClassificationRecord(
+                awards: classification.awards,
+                reasons: classification.reasons,
+                classifierVersion: XPProjector.classifierVersion,
+                categorySetHash: XPProjector.categorySetHash(ids: effectiveCategories.map(\.id)),
+                source: .llm)
+            saveClassifications()
+        }
         let before = totalXP
         rebuildProjection()
         refreshStreak()
@@ -315,6 +468,9 @@ final class AppStore {
 
     func deleteEntry(_ entry: LogEntry) {
         data.entries.removeAll { $0.id == entry.id }
+        if classifications.records.removeValue(forKey: entry.id) != nil {
+            saveClassifications()
+        }
         rebuildProjection()
         refreshStreak()
         save()

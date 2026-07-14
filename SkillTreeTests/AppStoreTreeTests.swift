@@ -13,6 +13,24 @@ import Testing
                  fileURL: tmp.dataFileURL)
     }
 
+    // MARK: classification cache reaches every projection surface (amendment A1)
+
+    @Test func emergingAndLensProjectionsConsultTheClassificationCache() throws {
+        let store = freshStore()
+        store.addEntry(text: "Helped a neighbor rehang a wobbly gate", tags: ["helping"])
+        let entry = try #require(store.data.entries.first)
+        // Precondition: keywords alone see nothing here. If this fixture text
+        // ever gains a keyword match, swap in another keyword-invisible text
+        // and keep the precondition assert.
+        #expect(store.emergingCategories(lens: .all).isEmpty)
+        store.storeClassifications([entry.id: EntryClassification(
+            awards: ["health-fitness": 20], reasons: ["health-fitness": "physical repair work"])])
+        let emerging = store.emergingCategories(lens: .all)
+        #expect(emerging.map(\.category.id) == ["health-fitness"])
+        #expect(emerging.first?.xp == 20)
+        #expect(store.xpMap(lens: Lens(tag: "helping")) == ["health-fitness": 20])
+    }
+
     // MARK: tree(for:)
 
     @Test func treeForUnknownCategoryIsNil() {

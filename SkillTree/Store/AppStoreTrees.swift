@@ -42,7 +42,8 @@ extension AppStore {
     func emergingCategories(lens: Lens) -> [(category: CategoryDescriptor, xp: Int, entryCount: Int)] {
         let categories = effectiveCategories
         let (xp, counts) = XPProjector.computeWithEntryCounts(
-            entries: data.entries, claims: data.claims, categories: categories, lens: lens)
+            entries: data.entries, claims: data.claims, categories: categories,
+            cachedAwards: currentCachedAwards, lens: lens)
         return categories
             .filter { !isMaterialized($0.id) && xp[$0.id, default: 0] > 0 }
             .map { (category: $0, xp: xp[$0.id] ?? 0, entryCount: counts[$0.id] ?? 0) }

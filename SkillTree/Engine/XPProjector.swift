@@ -26,7 +26,37 @@ struct Lens: Hashable {
 struct ProjectionCache: Codable, Equatable {
     var classifierVersion: Int
     var categorySetHash: UInt64
+    /// Fingerprint of the per-entry classification cache this projection was
+    /// built against (Phase C). Files written before the field existed decode
+    /// as the empty-cache fingerprint, so upgrading alone never fires a
+    /// re-score; deleting the classification cache does (visibly).
+    var classificationsHash: UInt64
     var xpByCategory: [String: Int]
+
+    init(
+        classifierVersion: Int,
+        categorySetHash: UInt64,
+        classificationsHash: UInt64 = ClassificationCache.emptyFingerprint,
+        xpByCategory: [String: Int]
+    ) {
+        self.classifierVersion = classifierVersion
+        self.categorySetHash = categorySetHash
+        self.classificationsHash = classificationsHash
+        self.xpByCategory = xpByCategory
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case classifierVersion, categorySetHash, classificationsHash, xpByCategory
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        classifierVersion = try container.decode(Int.self, forKey: .classifierVersion)
+        categorySetHash = try container.decode(UInt64.self, forKey: .categorySetHash)
+        classificationsHash = try container.decodeIfPresent(UInt64.self, forKey: .classificationsHash)
+            ?? ClassificationCache.emptyFingerprint
+        xpByCategory = try container.decode([String: Int].self, forKey: .xpByCategory)
+    }
 }
 
 /// One category's XP movement in a re-score — shown to the user whenever a
@@ -66,11 +96,12 @@ enum XPProjector {
         claims: [CapabilityClaim],
         categories: [CategoryDescriptor],
         classifier: (String, [CategoryDescriptor]) -> [String: Int] = CategoryClassifier.awardMap,
+        cachedAwards: [UUID: [String: Int]] = [:],
         lens: Lens = .all
     ) -> [String: Int] {
         computeWithEntryCounts(
             entries: entries, claims: claims, categories: categories,
-            classifier: classifier, lens: lens
+            classifier: classifier, cachedAwards: cachedAwards, lens: lens
         ).xp
     }
 
@@ -80,11 +111,12 @@ enum XPProjector {
         entries: [LogEntry],
         categories: [CategoryDescriptor],
         classifier: (String, [CategoryDescriptor]) -> [String: Int] = CategoryClassifier.awardMap,
+        cachedAwards: [UUID: [String: Int]] = [:],
         lens: Lens = .all
     ) -> [String: Int] {
         computeWithEntryCounts(
             entries: entries, claims: [], categories: categories,
-            classifier: classifier, lens: lens
+            classifier: classifier, cachedAwards: cachedAwards, lens: lens
         ).entryCounts
     }
 
@@ -94,17 +126,23 @@ enum XPProjector {
     /// Accumulation semantics are identical to the standalone functions
     /// above (which now delegate here): claims add to `xp` only, never to
     /// `entryCounts`.
+    /// `cachedAwards` are memoized per-entry classifications (Phase C's LLM
+    /// cache, pre-filtered to stamp-valid records): a hit replaces the
+    /// classifier call for that entry; everything else falls back to the
+    /// keyword classifier. Determinism: same facts + same cachedAwards ->
+    /// same result, always.
     static func computeWithEntryCounts(
         entries: [LogEntry],
         claims: [CapabilityClaim],
         categories: [CategoryDescriptor],
         classifier: (String, [CategoryDescriptor]) -> [String: Int] = CategoryClassifier.awardMap,
+        cachedAwards: [UUID: [String: Int]] = [:],
         lens: Lens = .all
     ) -> (xp: [String: Int], entryCounts: [String: Int]) {
         var xp: [String: Int] = [:]
         var counts: [String: Int] = [:]
         for entry in entries where lens.includes(date: entry.date, tags: entry.tags) {
-            for (categoryId, amount) in classifier(entry.text, categories) {
+            for (categoryId, amount) in cachedAwards[entry.id] ?? classifier(entry.text, categories) {
                 xp[categoryId, default: 0] += amount
                 counts[categoryId, default: 0] += 1
             }
