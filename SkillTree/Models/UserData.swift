@@ -133,8 +133,39 @@ struct UserProfile: Codable, Hashable {
     var focusDomainIds: [String]
     var onboarded: Bool
     var joinedAt: Date
+    /// Whether the on-device LLM refines log classifications (when the model
+    /// is downloaded and memory allows). Defaults on; decodeIfPresent keeps
+    /// user data written before this field existed loading cleanly.
+    var useLLMInterpreter: Bool
 
     static let new = UserProfile(name: "", focusDomainIds: [], onboarded: false, joinedAt: .now)
+
+    init(
+        name: String,
+        focusDomainIds: [String],
+        onboarded: Bool,
+        joinedAt: Date,
+        useLLMInterpreter: Bool = true
+    ) {
+        self.name = name
+        self.focusDomainIds = focusDomainIds
+        self.onboarded = onboarded
+        self.joinedAt = joinedAt
+        self.useLLMInterpreter = useLLMInterpreter
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name, focusDomainIds, onboarded, joinedAt, useLLMInterpreter
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        focusDomainIds = try container.decode([String].self, forKey: .focusDomainIds)
+        onboarded = try container.decode(Bool.self, forKey: .onboarded)
+        joinedAt = try container.decode(Date.self, forKey: .joinedAt)
+        useLLMInterpreter = try container.decodeIfPresent(Bool.self, forKey: .useLLMInterpreter) ?? true
+    }
 }
 
 /// The single persisted blob. Small enough to load and save whole.

@@ -556,6 +556,13 @@ final class AppStore {
         Set(data.claims.compactMap(\.origin.atomId))
     }
 
+    /// Flips the "Use on-device AI" preference and persists it.
+    func setUseLLMInterpreter(_ enabled: Bool) {
+        guard data.profile.useLLMInterpreter != enabled else { return }
+        data.profile.useLLMInterpreter = enabled
+        save()
+    }
+
     func finishOnboarding(name: String, focusDomainIds: [String]) {
         data.profile.name = name
         data.profile.focusDomainIds = focusDomainIds
