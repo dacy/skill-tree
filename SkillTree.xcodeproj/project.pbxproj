@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		307CE278290D3695533440C1 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 83029EA98165E97712BDE477 /* Foundation.framework */; };
+		470FB6F3BD4B187C122652B3 /* LocalLLMClientLlama in Frameworks */ = {isa = PBXBuildFile; productRef = 754DA4EA9D7483AE6408C784 /* LocalLLMClientLlama */; };
+		5AC767069746AAC9B115D873 /* LocalLLMClient in Frameworks */ = {isa = PBXBuildFile; productRef = DE193DBA4CC8C2BE03EB500B /* LocalLLMClient */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -44,6 +46,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5AC767069746AAC9B115D873 /* LocalLLMClient in Frameworks */,
+				470FB6F3BD4B187C122652B3 /* LocalLLMClientLlama in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -112,6 +116,10 @@
 				A100000000000000000000A3 /* SkillTree */,
 			);
 			name = SkillTree;
+			packageProductDependencies = (
+				DE193DBA4CC8C2BE03EB500B /* LocalLLMClient */,
+				754DA4EA9D7483AE6408C784 /* LocalLLMClientLlama */,
+			);
 			productName = SkillTree;
 			productReference = A100000000000000000000F1 /* SkillTree.app */;
 			productType = "com.apple.product-type.application";
@@ -164,6 +172,9 @@
 			);
 			mainGroup = A100000000000000000000A1;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				D6C69AE43447C9556FEE8449 /* XCRemoteSwiftPackageReference "LocalLLMClient" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A100000000000000000000A2 /* Products */;
 			projectDirPath = "";
@@ -231,6 +242,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_INTEROP_MODE = objcxx;
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SkillTree.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SkillTree";
 			};
@@ -377,6 +389,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.skilltree.SkillTree;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_INTEROP_MODE = objcxx;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -405,6 +418,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.skilltree.SkillTree;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_INTEROP_MODE = objcxx;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -422,6 +436,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_INTEROP_MODE = objcxx;
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SkillTree.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SkillTree";
 				VALIDATE_PRODUCT = YES;
@@ -459,6 +474,30 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		D6C69AE43447C9556FEE8449 /* XCRemoteSwiftPackageReference "LocalLLMClient" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/tattn/LocalLLMClient";
+			requirement = {
+				kind = exactVersion;
+				version = 0.5.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		754DA4EA9D7483AE6408C784 /* LocalLLMClientLlama */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D6C69AE43447C9556FEE8449 /* XCRemoteSwiftPackageReference "LocalLLMClient" */;
+			productName = LocalLLMClientLlama;
+		};
+		DE193DBA4CC8C2BE03EB500B /* LocalLLMClient */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D6C69AE43447C9556FEE8449 /* XCRemoteSwiftPackageReference "LocalLLMClient" */;
+			productName = LocalLLMClient;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A100000000000000000000E1 /* Project object */;
 }
