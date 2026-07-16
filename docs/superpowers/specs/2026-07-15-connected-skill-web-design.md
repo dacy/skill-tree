@@ -29,15 +29,18 @@ Replaces the current rules. For each consecutive pair of *rendered* tiers
 |---|---|
 | **Tracks** | Same-slot regular → regular across the tier pair, with the existing fallback (previous capstone, then last previous regular) when slots don't line up. Unchanged. |
 | **Weave** | An X of diagonals between adjacent columns, alternating by tier-pair index `p` (0-based over rendered tier pairs): even `p` crosses slots 0↔1 (`r0→r1'`, `r1→r0'`), odd `p` crosses slots 1↔2. Emit each diagonal only when both endpoints exist. |
-| **Capstone feeds** | The tier's two **highest-slot** regulars → capstone (was: first two). Highest-slot keeps feed lines short since the capstone sits on the right. One regular → one feed; zero regulars → no feeds. |
+| **Capstone feeds** | The tier's **first two** regulars → capstone (unchanged from today). Amended from "two highest-slot" during planning: claims pin to the lowest slots, so first-two keeps today's progression — any two claims in a tier (plus the previous capstone) open its capstone. Highest-slot would have silently required exhausting the tier. One regular → one feed; zero regulars → no feeds. |
 | **Spine** | Previous rendered tier's capstone → this tier's capstone. Unchanged. |
 | **Re-entry** | Capstone → next rendered tier's **highest-slot** regular, when one exists — a capstone is never a dead end. |
 
 A full 5-tier category (4 nodes/tier) yields 20 nodes and 38 edges
-(12 track + 8 weave + 10 feed + 4 spine + 4 re-entry); every node has 2–4
-connections. All edges point lower tier → higher tier or regular → same-tier
-capstone, so the graph is acyclic by construction. `TreeEdge` stays a plain
-`(fromId, toId)` pair — no edge-kind field (rendering doesn't need one).
+(12 track + 8 weave + 10 feed + 4 spine + 4 re-entry); every node above
+tier 1 has 2–5 connections (tier-1 roots have 1–4 — entry points may carry a
+single upward edge). The track fallback and the re-entry rule can emit the
+same edge; duplicates are removed order-preservingly. All edges point lower
+tier → higher tier or regular → same-tier capstone, so the graph is acyclic
+by construction. `TreeEdge` stays a plain `(fromId, toId)` pair — no
+edge-kind field (rendering doesn't need one).
 
 ## 2. Unlock semantics (`GeneratedTree.isUnlocked`)
 
@@ -64,10 +67,12 @@ next-node pickers). No signature changes.
 
 - **Regulars:** keep their 3 columns (slots 0–2) and bottom-up tier rows.
 - **Capstone:** moves off its tier's row — 4th column (slot 3) horizontally,
-  vertically offset **half a tier up** from its tier's row, sitting between
-  its row and the next. The top tier's capstone crowns the graph half a row
-  above the top row; `GraphGeometry.contentSize` grows to fit it (top margin
-  accounts for the half-row + node button extent so nothing clips).
+  vertically lifted **0.6 of a tier** above its tier's row, sitting between
+  its row and the next (amended from "half a tier" during planning: 0.6 gives
+  straight feed lines from the far column ≥5pt of clearance past intermediate
+  node circles; at 0.5 they graze). The top tier's capstone crowns the graph
+  above the top row; `GraphGeometry.topMargin` grows by the same lift so
+  nothing clips.
 - **Edges:** straight lines. `EdgeShape`'s bezier curves and the same-row bow
   are deleted — with the capstone off-row, no same-row edges remain.
 - **Edge color:** keys on **source claimed** (lit path), not target unlocked —
@@ -89,11 +94,11 @@ can't drift between the graph and the sheet.
 ## 5. Testing
 
 - **Topology invariants (TreeAssemblerTests):** acyclic; spine present;
-  weave alternation (even pairs cross 0↔1, odd cross 1↔2); feeds are the two
-  highest-slot regulars; re-entry edge present; every node of a full tree has
-  ≥2 connections; no-jitter (same inputs → identical edges) — update the
-  existing capstone-prerequisite-count and every-node-has-a-prerequisite
-  expectations to the new shape.
+  weave alternation (even pairs cross 0↔1, odd cross 1↔2); feeds are the
+  first two regulars; re-entry edge present; every node above tier 1 of a
+  full tree has ≥2 connections; no duplicate edges; no-jitter (same inputs →
+  identical edges) — the existing capstone-prerequisite-count and
+  every-node-has-a-prerequisite expectations keep passing unchanged.
 - **Unlock:** roots unlocked on fresh tree; regular unlocks from any one
   claimed neighbor (each incoming edge tested independently); capstone stays
   locked until all incoming claimed; gap-tier and sparse-tier (1-regular,
