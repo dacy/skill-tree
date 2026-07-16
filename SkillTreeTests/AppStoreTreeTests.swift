@@ -51,26 +51,37 @@ import Testing
         #expect(tree.edges.isEmpty)
     }
 
-    @Test func freshKBCategoryGetsATierOneTree() throws {
+    /// Adapted 2026-07-15 (was: freshKBCategoryGetsATierOneTree): the graph
+    /// now shows the full RPG ladder from day one — recorded user decision.
+    @Test func freshKBCategoryGetsAFullLadderTree() throws {
         let store = freshStore()
         let tree = try #require(store.tree(for: "ai-engineering"))
         #expect(tree.categoryId == "ai-engineering")
-        #expect(tree.tiers == [1])
-        #expect(tree.nodes.count == 4)
+        #expect(tree.tiers == Array(TreeAssembler.tierRange))
+        for tier in tree.tiers {
+            #expect(!tree.nodes(atTier: tier).isEmpty)
+            #expect(tree.nodes(atTier: tier).count <= TreeAssembler.maxNodesPerTier)
+        }
         #expect(tree.nodes.contains { $0.slot == TreeAssembler.capstoneSlot })
     }
 
-    @Test func claimingMovesTheFrontier() throws {
+    /// Adapted 2026-07-15 (was: claimingMovesTheFrontier): claiming no longer
+    /// changes which tiers RENDER (all of them do); it marks the node claimed
+    /// and unlocks its dependents through prerequisite edges.
+    @Test func claimingMarksTheNodeAndUnlocksItsDependents() throws {
         let store = freshStore()
         let (categoryId, atom) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
         store.materialize(category: try #require(store.effectiveCategories.first { $0.id == categoryId }))
         store.claim(atom: atom, categoryId: categoryId, evidence: "e", tags: [])
 
         let tree = try #require(store.tree(for: "ai-engineering"))
-        #expect(tree.tiers == [1, 2])
+        #expect(tree.tiers == Array(TreeAssembler.tierRange))
         let claimed = try #require(tree.node(id: "ai-engineering-t1-m1"))
         #expect(claimed.isClaimed)
         #expect(claimed.claimId == store.data.claims.first?.id)
+        // At least one previously-locked node now unlocks off this claim.
+        let dependents = tree.edges.filter { $0.fromId == claimed.id }.compactMap { tree.node(id: $0.toId) }
+        #expect(!dependents.isEmpty)
     }
 
     @Test func userAtomsJoinTheirCategorysPool() throws {

@@ -61,15 +61,23 @@ import Testing
 
     // MARK: Fresh category
 
-    @Test func freshCategoryRendersOnlyTierOne() {
+    /// Adapted 2026-07-15 (was: freshCategoryRendersOnlyTierOne): recorded
+    /// user decision — the graph shows the FULL ladder like a classic RPG
+    /// tree; claims gate unlockability, never visibility.
+    @Test func freshCategoryRendersTheFullLadder() {
         let tree = assemble()
-        #expect(tree.tiers == [1])
-        #expect(tree.nodes.count == TreeAssembler.maxNodesPerTier)
+        #expect(tree.tiers == Array(TreeAssembler.tierRange))
+        for tier in tree.tiers {
+            #expect(tree.nodes(atTier: tier).count == TreeAssembler.maxNodesPerTier)
+        }
         #expect(tree.nodes.allSatisfy { !$0.isClaimed })
-        // Regulars are roots (unlocked); the capstone is not.
-        for node in tree.nodes where node.slot != TreeAssembler.capstoneSlot {
+        // Tier-1 regulars are roots (unlocked); everything deeper is locked.
+        for node in tree.nodes(atTier: 1) where node.slot != TreeAssembler.capstoneSlot {
             #expect(tree.prerequisites(of: node).isEmpty)
             #expect(tree.isUnlocked(node))
+        }
+        for node in tree.nodes where node.tier > 1 {
+            #expect(!tree.isUnlocked(node), "\(node.id) should be locked on a fresh tree")
         }
     }
 
@@ -182,24 +190,17 @@ import Testing
         #expect(capstone?.isClaimed == true)
     }
 
-    // MARK: Frontier
+    // MARK: Full ladder (adapted 2026-07-15 from the frontier-window tests)
 
-    @Test func frontierSurroundsTheHighestClaimedTier() {
-        let claims = [claim(atomId: "t3-a", tier: 3)]
-        let tree = assemble(claims: claims)
-        #expect(tree.tiers == [2, 3, 4])
-        for tier in tree.tiers {
-            #expect(tree.nodes(atTier: tier).count <= TreeAssembler.maxNodesPerTier)
+    @Test func claimsDoNotChangeWhichTiersRender() {
+        #expect(assemble(claims: [claim(atomId: "t3-a", tier: 3)]).tiers == Array(TreeAssembler.tierRange))
+        #expect(assemble(claims: [claim(atomId: "t5-a", tier: 5)]).tiers == Array(TreeAssembler.tierRange))
+        for tier in assemble(claims: [claim(atomId: "t3-a", tier: 3)]).tiers {
+            #expect(assemble(claims: [claim(atomId: "t3-a", tier: 3)]).nodes(atTier: tier).count <= TreeAssembler.maxNodesPerTier)
         }
     }
 
-    @Test func frontierIsClampedAtTierFive() {
-        let claims = [claim(atomId: "t5-a", tier: 5)]
-        let tree = assemble(claims: claims)
-        #expect(tree.tiers == [4, 5])
-    }
-
-    @Test func frontierRotatesTowardRecentEntries() {
+    @Test func relevanceRotatesTierSelectionTowardRecentEntries() {
         // Without entries, ties break by id: t2-a, t2-b, t2-c fill tier 2.
         let quiet = assemble(claims: [claim(atomId: "t1-a", tier: 1)])
         #expect(quiet.nodes(atTier: 2).map(\.id) == ["t2-a", "t2-b", "t2-c", "t2-cap"])
@@ -273,7 +274,7 @@ import Testing
         }
     }
 
-    @Test func fingerprintChangesWhenTheFrontierMoves() {
+    @Test func fingerprintChangesWhenRelevanceRotatesSelection() {
         let before = assemble(claims: [claim(atomId: "t1-a", tier: 1)])
         let after = assemble(
             claims: [claim(atomId: "t1-a", tier: 1)],

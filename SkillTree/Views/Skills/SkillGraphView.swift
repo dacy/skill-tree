@@ -17,7 +17,11 @@ enum GraphGeometry {
     /// so bands, edges, and buttons all agree on the same point.
     static let nodeHalfExtent: CGFloat = 55
     static let trailingMargin: CGFloat = 40
-    static let bottomMargin: CGFloat = 40
+    /// Larger than the other margins on purpose: a node BUTTON extends ~70pt
+    /// below its circle's center point (capstone chip + 2-line title), and
+    /// with bottom-up growth the bottom row is tier 1 — the actionable one —
+    /// which must clear the floating tab bar instead of hiding behind it.
+    static let bottomMargin: CGFloat = 110
 
     /// Content-space center of the node at (tier index, slot).
     static func position(tier: Int, slot: Int) -> CGPoint {
@@ -48,6 +52,13 @@ enum GraphGeometry {
     /// nodes all place the same tier on the same row.
     static func tierIndices(for tree: GeneratedTree) -> [Int: Int] {
         Dictionary(uniqueKeysWithValues: tree.tiers.enumerated().map { ($1, $0) })
+    }
+
+    /// Visual row (0 = top of the canvas) for a tier index: the LOWEST tier
+    /// takes the bottom row and mastery rises toward the top, so the graph
+    /// grows like a tree (recorded user decision, 2026-07-15).
+    static func row(forTierIndex index: Int, rowCount: Int) -> Int {
+        rowCount - 1 - index
     }
 }
 
@@ -274,12 +285,13 @@ struct SkillGraphView: View {
 
     private func tierBands(tree: GeneratedTree, tierIndex: [Int: Int], width: CGFloat) -> some View {
         ForEach(tree.tiers, id: \.self) { tierValue in
-            let index = tierIndex[tierValue] ?? 0
-            let rowTop = GraphGeometry.topMargin + CGFloat(index) * GraphGeometry.tierSpacing
+            let row = GraphGeometry.row(
+                forTierIndex: tierIndex[tierValue] ?? 0, rowCount: tree.tiers.count)
+            let rowTop = GraphGeometry.topMargin + CGFloat(row) * GraphGeometry.tierSpacing
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
                     .fill(
-                        index.isMultiple(of: 2)
+                        row.isMultiple(of: 2)
                             ? Color(.secondarySystemGroupedBackground).opacity(0.5)
                             : Color.clear
                     )
@@ -292,6 +304,13 @@ struct SkillGraphView: View {
             .position(x: width / 2, y: rowTop + GraphGeometry.tierSpacing / 2)
         }
         .accessibilityHidden(true)
+    }
+
+    /// Content-space point for a node, on its bottom-up visual row.
+    private func point(for node: TreeNode, tierIndex: [Int: Int], rowCount: Int) -> CGPoint {
+        GraphGeometry.position(
+            tier: GraphGeometry.row(forTierIndex: tierIndex[node.tier] ?? 0, rowCount: rowCount),
+            slot: node.slot)
     }
 
     private func tierName(_ tierValue: Int) -> String {
@@ -308,11 +327,10 @@ struct SkillGraphView: View {
 
     @ViewBuilder
     private func edgeView(_ edge: TreeEdge, tree: GeneratedTree, tierIndex: [Int: Int]) -> some View {
-        if let from = tree.node(id: edge.fromId), let to = tree.node(id: edge.toId),
-           let fromIndex = tierIndex[from.tier], let toIndex = tierIndex[to.tier] {
+        if let from = tree.node(id: edge.fromId), let to = tree.node(id: edge.toId) {
             EdgeShape(
-                from: GraphGeometry.position(tier: fromIndex, slot: from.slot),
-                to: GraphGeometry.position(tier: toIndex, slot: to.slot)
+                from: point(for: from, tierIndex: tierIndex, rowCount: tree.tiers.count),
+                to: point(for: to, tierIndex: tierIndex, rowCount: tree.tiers.count)
             )
             .stroke(edgeColor(target: to, tree: tree), lineWidth: 2)
         }
@@ -330,7 +348,7 @@ struct SkillGraphView: View {
     private func nodeLayer(tree: GeneratedTree, tierIndex: [Int: Int]) -> some View {
         let ordered = tree.tiers.flatMap { tree.nodes(atTier: $0) }
         return ForEach(Array(ordered.enumerated()), id: \.element.id) { index, node in
-            if let idx = tierIndex[node.tier] {
+            if tierIndex[node.tier] != nil {
                 let button = GraphNodeButton(
                     node: node,
                     category: category,
@@ -339,7 +357,7 @@ struct SkillGraphView: View {
                 ) {
                     selectedNode = node
                 }
-                let point = GraphGeometry.position(tier: idx, slot: node.slot)
+                let point = point(for: node, tierIndex: tierIndex, rowCount: tree.tiers.count)
                 // The button's own frame is taller than its circle (title
                 // and tags render below), so `.position` — which centers
                 // the whole button — must be nudged down by the same

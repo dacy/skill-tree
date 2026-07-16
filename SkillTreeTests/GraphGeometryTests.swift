@@ -45,12 +45,33 @@ import Testing
         #expect(x2 < x3)
     }
 
-    @Test func positionYStrictlyIncreasesWithTierIndex() {
+    @Test func positionYStrictlyIncreasesWithRow() {
         let y0 = GraphGeometry.position(tier: 0, slot: 0).y
         let y1 = GraphGeometry.position(tier: 1, slot: 0).y
         let y2 = GraphGeometry.position(tier: 2, slot: 0).y
         #expect(y0 < y1)
         #expect(y1 < y2)
+    }
+
+    // MARK: - Bottom-up rows (recorded user decision, 2026-07-15)
+
+    /// The graph grows like a tree: tier 1 (lowest tier index) takes the
+    /// BOTTOM row and mastery rises toward the top of the canvas.
+    @Test func rowMappingPutsTierOneAtTheBottom() {
+        #expect(GraphGeometry.row(forTierIndex: 0, rowCount: 5) == 4)
+        #expect(GraphGeometry.row(forTierIndex: 4, rowCount: 5) == 0)
+        #expect(GraphGeometry.row(forTierIndex: 0, rowCount: 1) == 0)
+    }
+
+    @Test func tierOneRendersBelowTierFiveInContentSpace() {
+        let generated = tree
+        let tierIndex = GraphGeometry.tierIndices(for: generated)
+        let rows = generated.tiers.count
+        let yTier1 = GraphGeometry.position(
+            tier: GraphGeometry.row(forTierIndex: tierIndex[1]!, rowCount: rows), slot: 0).y
+        let yTier5 = GraphGeometry.position(
+            tier: GraphGeometry.row(forTierIndex: tierIndex[5]!, rowCount: rows), slot: 0).y
+        #expect(yTier1 > yTier5, "tier 1 must sit below tier 5 (bottom-up growth)")
     }
 
     @Test func sameTierPositionsShareY() {

@@ -7,8 +7,9 @@ import SwiftUI
 /// .topLeading so the math stays linear). Double-tap fits the whole tree;
 /// the initial state is fitted too.
 ///
-/// Salvaged verbatim from docs/superpowers/plans/2026-07-09-rpg-skill-graph.md
-/// (lines 1356–1472), dry-run verified by that plan's author.
+/// Salvaged from docs/superpowers/plans/2026-07-09-rpg-skill-graph.md
+/// (lines 1356–1472); fit behavior amended 2026-07-15 for the full-ladder
+/// bottom-up tree (fit may go below minScale; overflow anchors bottom).
 struct ZoomPanContainer<Content: View>: View {
     let contentSize: CGSize
     @ViewBuilder let content: () -> Content
@@ -18,9 +19,15 @@ struct ZoomPanContainer<Content: View>: View {
     /// Steady-state transform captured when a gesture begins, so per-frame
     /// magnification (relative to gesture start) never compounds.
     @State private var gestureStart: (scale: CGFloat, offset: CGSize)?
+    /// The scale the last fit-to-content produced. A full 5-tier ladder can
+    /// need less than `minScale` to fit; the fitted scale becomes the
+    /// effective zoom-out floor so "fitted" is always a reachable state.
+    @State private var fittedScale: CGFloat = 1
 
     private let minScale: CGFloat = 0.5
     private let maxScale: CGFloat = 3
+
+    private var effectiveMinScale: CGFloat { min(minScale, fittedScale) }
 
     var body: some View {
         GeometryReader { proxy in
@@ -35,6 +42,15 @@ struct ZoomPanContainer<Content: View>: View {
                     withAnimation(Theme.gentleSpring) { fitToContent(viewport: proxy.size) }
                 }
                 .onAppear { fitToContent(viewport: proxy.size) }
+                // onAppear fires on the FIRST layout pass, when the
+                // GeometryReader may still be offered space that siblings
+                // (the header card) claim a pass later — refit when the
+                // viewport settles, or the transform is permanently computed
+                // for a taller viewport and the bottom rows land offscreen.
+                .onChange(of: proxy.size) { _, newSize in
+                    guard gestureStart == nil else { return }
+                    fitToContent(viewport: newSize)
+                }
         }
         .clipped()
     }
@@ -79,7 +95,7 @@ struct ZoomPanContainer<Content: View>: View {
     /// Snap scale back into [minScale, maxScale] (keeping the viewport center
     /// fixed) and keep the content from being panned fully off screen.
     private func clampTransform(viewport: CGSize) {
-        let clampedScale = min(max(scale, minScale), maxScale)
+        let clampedScale = min(max(scale, effectiveMinScale), maxScale)
         if clampedScale != scale {
             let center = CGPoint(x: viewport.width / 2, y: viewport.height / 2)
             let m = clampedScale / scale
@@ -109,10 +125,17 @@ struct ZoomPanContainer<Content: View>: View {
         guard viewport.width > 0, viewport.height > 0,
               contentSize.width > 0, contentSize.height > 0 else { return }
         let fit = min(viewport.width / contentSize.width, viewport.height / contentSize.height)
-        scale = min(max(fit, minScale), maxScale)
+        scale = min(fit, maxScale)
+        fittedScale = scale
+        let scaled = CGSize(width: contentSize.width * scale, height: contentSize.height * scale)
         offset = CGSize(
-            width: (viewport.width - contentSize.width * scale) / 2,
-            height: max((viewport.height - contentSize.height * scale) / 2, min(viewport.height - contentSize.height * scale, 0))
+            width: (viewport.width - scaled.width) / 2,
+            // Tier 1 lives at the BOTTOM of content space (bottom-up tree);
+            // if the content still can't all fit, keep the bottom in view —
+            // that's the actionable frontier.
+            height: scaled.height <= viewport.height
+                ? (viewport.height - scaled.height) / 2
+                : viewport.height - scaled.height
         )
     }
 

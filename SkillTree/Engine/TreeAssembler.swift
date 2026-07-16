@@ -104,20 +104,12 @@ enum TreeAssembler {
         }
         let claimedAtomIds = Set(claims.compactMap(\.origin.atomId))
 
-        // Frontier window: tiers around the user's edge (highest claimed
-        // tier ± 1); tier 1 for fresh categories.
-        let frontierTiers: ClosedRange<Int>
-        if let highest = sortedClaims.map(\.tier).max() {
-            let lower = max(tierRange.lowerBound, highest - 1)
-            let upper = min(tierRange.upperBound, highest + 1)
-            frontierTiers = lower...upper
-        } else {
-            frontierTiers = tierRange.lowerBound...tierRange.lowerBound
-        }
-
-        // Every tier that has a claim is rendered (claims are never dropped),
-        // plus the frontier window.
-        let renderedTiers = Set(sortedClaims.map(\.tier)).union(frontierTiers).sorted()
+        // The FULL ladder renders (recorded user decision, 2026-07-15): like
+        // a classic RPG tree, every tier is visible from day one — locked
+        // branches loom above the player's edge. Claims gate unlockability
+        // through prerequisite edges, never visibility. Claim tiers outside
+        // the template range still render (claims are never dropped).
+        let renderedTiers = Set(sortedClaims.map(\.tier)).union(tierRange).sorted()
 
         // Rank unclaimed atoms once: relevance to recent entries descending,
         // ties by id ascending — a total order, so selection never jitters.
@@ -137,8 +129,7 @@ enum TreeAssembler {
             nodesByTier[tier] = tierNodes(
                 tier: tier,
                 claims: sortedClaims.filter { $0.tier == tier },
-                candidates: rankedAtoms.filter { $0.tier == tier },
-                fillFrontier: frontierTiers.contains(tier)
+                candidates: rankedAtoms.filter { $0.tier == tier }
             )
         }
 
@@ -178,8 +169,7 @@ enum TreeAssembler {
     private static func tierNodes(
         tier: Int,
         claims: [CapabilityClaim],
-        candidates: [CapabilityAtom],
-        fillFrontier: Bool
+        candidates: [CapabilityAtom]
     ) -> [TreeNode] {
         var capstone: PendingNode?
         var regulars: [PendingNode] = []
@@ -211,20 +201,18 @@ enum TreeAssembler {
             )
         }
 
-        // 3. Frontier fill: highest-ranked unclaimed atoms up to 4 nodes in
-        //    the tier. (More than 4 claims still all render — claims win.)
-        if fillFrontier {
-            let capstoneId = capstone?.id
-            var total = regulars.count + (capstone == nil ? 0 : 1)
-            for atom in candidates where atom.id != capstoneId {
-                guard total < maxNodesPerTier else { break }
-                regulars.append(PendingNode(
-                    id: atom.id, title: atom.title, detail: atom.detail,
-                    evidencePrompt: atom.evidencePrompt, xp: atom.xp,
-                    isCapstone: false, claimId: nil
-                ))
-                total += 1
-            }
+        // 3. Fill: highest-ranked unclaimed atoms up to 4 nodes in the tier.
+        //    (More than 4 claims still all render — claims win.)
+        let capstoneId = capstone?.id
+        var total = regulars.count + (capstone == nil ? 0 : 1)
+        for atom in candidates where atom.id != capstoneId {
+            guard total < maxNodesPerTier else { break }
+            regulars.append(PendingNode(
+                id: atom.id, title: atom.title, detail: atom.detail,
+                evidencePrompt: atom.evidencePrompt, xp: atom.xp,
+                isCapstone: false, claimId: nil
+            ))
+            total += 1
         }
 
         // 4. Slots: regulars fill 0, 1, 2, then 4, 5, … (skipping the spine
