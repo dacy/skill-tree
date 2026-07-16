@@ -77,10 +77,11 @@ enum GraphGeometry {
     }
 }
 
-// MARK: - Edges (salvaged verbatim)
+// MARK: - Edges
 
-/// Salvaged verbatim from docs/superpowers/plans/2026-07-09-rpg-skill-graph.md
-/// (lines 1476–1503), dry-run verified by that plan's author.
+/// Straight prerequisite lines (spec 2026-07-15). The old bezier bends and
+/// the same-row bow are gone: with capstones lifted off their rows, no edge
+/// connects two nodes on the same row anymore.
 private struct EdgeShape: Shape {
     let from: CGPoint
     let to: CGPoint
@@ -88,23 +89,7 @@ private struct EdgeShape: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: from)
-        if abs(to.y - from.y) < 1 {
-            // Same-row edge (tier-1 capstone): bow beneath the row so it
-            // doesn't slice through the nodes sitting between the endpoints.
-            let dip: CGFloat = 64
-            path.addCurve(
-                to: to,
-                control1: CGPoint(x: from.x, y: from.y + dip),
-                control2: CGPoint(x: to.x, y: to.y + dip)
-            )
-        } else {
-            let bend = (to.y - from.y) * 0.45
-            path.addCurve(
-                to: to,
-                control1: CGPoint(x: from.x, y: from.y + bend),
-                control2: CGPoint(x: to.x, y: to.y - bend)
-            )
-        }
+        path.addLine(to: to)
         return path
     }
 }
@@ -321,10 +306,11 @@ struct SkillGraphView: View {
         .accessibilityHidden(true)
     }
 
-    /// Content-space point for a node, on its bottom-up visual row.
+    /// Content-space point for a node, on its bottom-up visual row, spine
+    /// lift applied (capstones ride above their row).
     private func point(for node: TreeNode, tierIndex: [Int: Int], rowCount: Int) -> CGPoint {
-        GraphGeometry.position(
-            tier: GraphGeometry.row(forTierIndex: tierIndex[node.tier] ?? 0, rowCount: rowCount),
+        GraphGeometry.nodePosition(
+            row: GraphGeometry.row(forTierIndex: tierIndex[node.tier] ?? 0, rowCount: rowCount),
             slot: node.slot)
     }
 
@@ -347,16 +333,18 @@ struct SkillGraphView: View {
                 from: point(for: from, tierIndex: tierIndex, rowCount: tree.tiers.count),
                 to: point(for: to, tierIndex: tierIndex, rowCount: tree.tiers.count)
             )
-            .stroke(edgeColor(target: to, tree: tree), lineWidth: 2)
+            .stroke(edgeColor(source: from, target: to), lineWidth: 2)
         }
     }
 
-    /// Gray when the target is still locked; the category color at half
-    /// opacity once it unlocks (which — since unlock requires every
-    /// prerequisite claimed — implies this edge's source is claimed too);
-    /// full color once the target itself is also claimed.
-    private func edgeColor(target: TreeNode, tree: GeneratedTree) -> Color {
-        guard tree.isUnlocked(target) else { return Color(.separator) }
+    /// Gray until the edge's source is claimed (the path isn't lit); the
+    /// category color at half opacity once it is (a route you can walk);
+    /// full color when both endpoints are claimed. Keyed on the SOURCE, not
+    /// target unlock: under ANY-unlock a node can be unlocked while this
+    /// particular edge's source is still unclaimed, and that edge must not
+    /// light up.
+    private func edgeColor(source: TreeNode, target: TreeNode) -> Color {
+        guard source.isClaimed else { return Color(.separator) }
         return target.isClaimed ? category.color : category.color.opacity(0.5)
     }
 
@@ -368,6 +356,7 @@ struct SkillGraphView: View {
                     node: node,
                     category: category,
                     isUnlocked: tree.isUnlocked(node),
+                    requiresAll: tree.requiresAllPrerequisites(node),
                     prerequisiteTitles: tree.prerequisites(of: node).map(\.title)
                 ) {
                     selectedNode = node
@@ -394,6 +383,7 @@ private struct GraphNodeButton: View {
     let node: TreeNode
     let category: CategoryDescriptor
     let isUnlocked: Bool
+    let requiresAll: Bool
     let prerequisiteTitles: [String]
     let action: () -> Void
 
@@ -501,9 +491,14 @@ private struct GraphNodeButton: View {
         case .claimed: return base + ", claimed"
         case .unlocked: return base + ", available"
         case .locked:
-            let requirement = prerequisiteTitles.isEmpty
-                ? ""
-                : " — requires \(prerequisiteTitles.joined(separator: ", "))"
+            let requirement: String
+            switch prerequisiteTitles.count {
+            case 0: requirement = ""
+            case 1: requirement = " — requires \(prerequisiteTitles[0])"
+            default:
+                let rule = requiresAll ? "all of" : "any of"
+                requirement = " — requires \(rule): \(prerequisiteTitles.joined(separator: ", "))"
+            }
             return base + ", locked" + requirement
         }
     }

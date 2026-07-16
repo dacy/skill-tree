@@ -137,12 +137,18 @@ struct ClaimDetailView: View {
     // MARK: Locked
 
     private var lockedSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("Locked — complete these first", systemImage: "lock.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+        let prerequisites = tree.prerequisites(of: node)
+        let needsAll = tree.requiresAllPrerequisites(node) || prerequisites.count == 1
+        return VStack(alignment: .leading, spacing: 10) {
+            Label(
+                needsAll ? "Locked — complete these first"
+                         : "Locked — complete any one of these",
+                systemImage: "lock.fill"
+            )
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
 
-            ForEach(tree.prerequisites(of: node)) { prereq in
+            ForEach(prerequisites) { prereq in
                 HStack(spacing: 8) {
                     Image(systemName: prereq.isClaimed ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(prereq.isClaimed ? category.color : Color.secondary)
