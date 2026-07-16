@@ -52,6 +52,7 @@ Spec §3 (cloud synthesis authors ATOMS into the user pool — the deterministic
 - No leaderboards; no variable-reward mechanics; rank titles from capstone claims only, never XP (see `docs/GAMIFICATION.md`).
 - Materialization triggers are exactly: the graph preview CTA, claim-confirmation (`claimMaterializingIfNeeded`), and onboarding picks. Navigation never materializes.
 - Deterministic everything in tree assembly (no Date.now/randomness; total orders) — tests bracket the clustering thresholds and pin topology invariants.
+- **Tree topology (2026-07-15):** connected web per `docs/superpowers/specs/2026-07-15-connected-skill-web-design.md` — tracks + alternating weave + lifted capstone junctions; regulars unlock from ANY claimed prerequisite, spine capstones from ALL. Supersedes the 2026-07-10 spec §3 template.
 - **Ship gate before any App Store release:** the V1–V3 manual simulator checklists (in `docs/superpowers/plans/2026-07-11-phase-b-views.md`) have never been run by a human/touch automation — pinch-zoom feel, materialize celebration, fresh-install onboarding.
 
 ## Working method that proved out (recommended for C/D/E)
