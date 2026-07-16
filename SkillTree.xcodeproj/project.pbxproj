@@ -10,9 +10,17 @@
 		307CE278290D3695533440C1 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 83029EA98165E97712BDE477 /* Foundation.framework */; };
 		470FB6F3BD4B187C122652B3 /* LocalLLMClientLlama in Frameworks */ = {isa = PBXBuildFile; productRef = 754DA4EA9D7483AE6408C784 /* LocalLLMClientLlama */; };
 		5AC767069746AAC9B115D873 /* LocalLLMClient in Frameworks */ = {isa = PBXBuildFile; productRef = DE193DBA4CC8C2BE03EB500B /* LocalLLMClient */; };
+		D3B360FFE3187D7365CDA680 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 83029EA98165E97712BDE477 /* Foundation.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		627CF6007D0C454E78DFA6CE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A100000000000000000000E1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A100000000000000000000C1;
+			remoteInfo = SkillTree;
+		};
 		F1851BF91256DC6DBBFEBD14 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A100000000000000000000E1 /* Project object */;
@@ -26,6 +34,7 @@
 		83029EA98165E97712BDE477 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		A100000000000000000000F1 /* SkillTree.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SkillTree.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CDEBFF89DA1C115C3119F56B /* SkillTreeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SkillTreeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D63A4B49DD30F097F8746A39 /* SkillTreeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SkillTreeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -39,9 +48,22 @@
 			path = SkillTree;
 			sourceTree = "<group>";
 		};
+		B9B2A55D98A8ADC7D6681E76 /* SkillTreeUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SkillTreeUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		1CA95E62B38B740ED9845E7E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D3B360FFE3187D7365CDA680 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A100000000000000000000B2 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -77,6 +99,7 @@
 				A100000000000000000000A2 /* Products */,
 				881CC3D48C77F8E789BE1E26 /* Frameworks */,
 				5B4D9355F72B86D3176CF429 /* SkillTreeTests */,
+				B9B2A55D98A8ADC7D6681E76 /* SkillTreeUITests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -85,6 +108,7 @@
 			children = (
 				A100000000000000000000F1 /* SkillTree.app */,
 				CDEBFF89DA1C115C3119F56B /* SkillTreeTests.xctest */,
+				D63A4B49DD30F097F8746A39 /* SkillTreeUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -100,6 +124,27 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		3F0F409D7374880FE8811021 /* SkillTreeUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 55EC91289B9F918F1C2858B0 /* Build configuration list for PBXNativeTarget "SkillTreeUITests" */;
+			buildPhases = (
+				339DF92D4C62726A8168DF58 /* Sources */,
+				1CA95E62B38B740ED9845E7E /* Frameworks */,
+				F9C0CC73A2E81A831EFF7C53 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A6C07DFFE0F1EE412339EA04 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B9B2A55D98A8ADC7D6681E76 /* SkillTreeUITests */,
+			);
+			name = SkillTreeUITests;
+			productName = SkillTreeUITests;
+			productReference = D63A4B49DD30F097F8746A39 /* SkillTreeUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		A100000000000000000000C1 /* SkillTree */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A100000000000000000000D3 /* Build configuration list for PBXNativeTarget "SkillTree" */;
@@ -155,6 +200,9 @@
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					3F0F409D7374880FE8811021 = {
+						TestTargetID = A100000000000000000000C1;
+					};
 					A100000000000000000000C1 = {
 						CreatedOnToolsVersion = 16.0;
 					};
@@ -182,6 +230,7 @@
 			targets = (
 				A100000000000000000000C1 /* SkillTree */,
 				A9271C01C236D8FE6D0FA3A4 /* SkillTreeTests */,
+				3F0F409D7374880FE8811021 /* SkillTreeUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -201,9 +250,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F9C0CC73A2E81A831EFF7C53 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		339DF92D4C62726A8168DF58 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		6C0D78FD877D540A5E0A27E5 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -226,6 +289,12 @@
 			name = SkillTree;
 			target = A100000000000000000000C1 /* SkillTree */;
 			targetProxy = F1851BF91256DC6DBBFEBD14 /* PBXContainerItemProxy */;
+		};
+		A6C07DFFE0F1EE412339EA04 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = SkillTree;
+			target = A100000000000000000000C1 /* SkillTree */;
+			targetProxy = 627CF6007D0C454E78DFA6CE /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -443,6 +512,39 @@
 			};
 			name = Release;
 		};
+		BEF81CA916D2C2D6208EA9F7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.skilltree.SkillTreeUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = SkillTree;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		D07B1E0AF3FFB3EF278BF296 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.skilltree.SkillTreeUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = SkillTree;
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -451,6 +553,15 @@
 			buildConfigurations = (
 				A910B93381CE762A34966CFC /* Release */,
 				8EAC7CCC3A17D220E5F20698 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		55EC91289B9F918F1C2858B0 /* Build configuration list for PBXNativeTarget "SkillTreeUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BEF81CA916D2C2D6208EA9F7 /* Release */,
+				D07B1E0AF3FFB3EF278BF296 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
