@@ -175,7 +175,12 @@ private func fixedRuntime(
         #expect(await recorder.count == 0)
     }
 
-    @Test func runtimeCachesTheSessionPerGrammarAndReloadsAfterUnload() async {
+    /// Adapted 2026-07-15 (was: runtimeCachesTheSessionPerGrammar…): the
+    /// runtime deliberately no longer caches sessions — LocalLLMClient
+    /// 0.5.0's client has no reset API and its grammar sampler exhausts
+    /// after one completed reply, so every classification builds a fresh
+    /// session carrying the grammar for its own category set.
+    @Test func everyClassificationLoadsAFreshSessionWithItsOwnGrammar() async {
         let recorder = LoadRecorder()
         let runtime = fixedRuntime(
             reply: { _, _ in "{\"awards\":[{\"categoryId\":\"music\",\"xp\":10,\"reason\":\"r\"}]}" },
@@ -184,17 +189,17 @@ private func fixedRuntime(
         let classifier = LLMEntryClassifier(runtime: runtime)
         _ = await classifier.classifyWithReasons("a", categories: categories)
         _ = await classifier.classifyWithReasons("b", categories: categories)
-        #expect(await recorder.count == 1)      // same grammar -> cached context
+        #expect(await recorder.count == 2)      // fresh session per generation
 
-        await runtime.unload()
+        await runtime.unload()                  // lifecycle no-op: nothing cached
         _ = await classifier.classifyWithReasons("c", categories: categories)
-        #expect(await recorder.count == 2)      // reloaded lazily after unload
-
-        // A different category set means a different grammar -> new context.
-        _ = await classifier.classifyWithReasons("d", categories: Array(categories.prefix(3)))
         #expect(await recorder.count == 3)
+
+        // A different category set means a different grammar for that call.
+        _ = await classifier.classifyWithReasons("d", categories: Array(categories.prefix(3)))
+        #expect(await recorder.count == 4)
         let grammars = await recorder.grammars
         #expect(grammars[0] == grammars[1])
-        #expect(grammars[1] != grammars[2])
+        #expect(grammars[2] != grammars[3])
     }
 }

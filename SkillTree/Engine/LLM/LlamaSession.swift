@@ -30,9 +30,31 @@ struct LlamaSession: LLMSession {
     }
 
     func generate(systemPrompt: String, userPrompt: String) async throws -> String {
-        try await client.generateText(from: .chat([
-            .system(systemPrompt),
-            .user(userPrompt),
-        ]))
+        // `.plain` (not `.chat`): the package's chat path reuses the llama
+        // KV cache across calls and only trims it when a new prompt textually
+        // extends the previous one. Independent single-turn classifications
+        // never extend each other, so the context filled up after ~3 calls,
+        // decode failed silently (keyword fallback), and the failure left
+        // batch residue that crashed a later call. `.plain` clears the
+        // context before every decode — each generation stands alone; the
+        // re-decoded system prompt is well inside the timeout envelope.
+        // (Found by the Phase C on-device eval, 2026-07-15.)
+        try await client.generateText(from: .plain(
+            Self.renderPlainPrompt(systemPrompt: systemPrompt, userPrompt: userPrompt)
+        ))
+    }
+
+    /// Single-turn ChatML, matching what Qwen3's chat template renders for
+    /// [system, user] with an open assistant turn. Pinned by
+    /// `LlamaSessionTests`; revisit if the model family changes.
+    static func renderPlainPrompt(systemPrompt: String, userPrompt: String) -> String {
+        """
+        <|im_start|>system
+        \(systemPrompt)<|im_end|>
+        <|im_start|>user
+        \(userPrompt)<|im_end|>
+        <|im_start|>assistant
+
+        """
     }
 }
