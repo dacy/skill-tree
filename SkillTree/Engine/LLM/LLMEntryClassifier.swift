@@ -29,8 +29,11 @@ struct LLMEntryClassifier: EntryClassifying {
     /// context. The trailing `/no_think` disables Qwen3's thinking mode via
     /// its chat template's soft switch.
     static func systemPrompt(categories: [CategoryDescriptor]) -> String {
+        // Name + a short description per line: a 0.6B model needs the
+        // grounding, or it maps everything onto the tech categories that
+        // happen to lead the list (eval-measured failure mode, 2026-07-15).
         let categoryLines = categories
-            .map { "- \($0.id): \($0.name)" }
+            .map { "- \($0.id): \($0.name) — \(shortDescription($0.anchorText))" }
             .joined(separator: "\n")
         return """
         You classify one personal log entry against the user's skill categories and award experience points.
@@ -38,14 +41,37 @@ struct LLMEntryClassifier: EntryClassifying {
         Categories (use ids exactly as written):
         \(categoryLines)
 
+        Judge only what the entry is literally about. Writing goes to writing, music to music — never to a nearby technical category. Everyday exercise, runs, workouts, and meal prep are health-fitness. Most entries fit exactly one category.
+
+        Tech disambiguation: ai-engineering = building AI/LLM features; ai-infrastructure = GPU clusters and model serving; cloud-architecture = cloud infrastructure (Terraform, VPCs, serverless, autoscaling); software-engineering = general coding, refactoring, tests.
+
         XP rubric per category: 10 = light touch, 25 = solid session, 50 = substantial deep work. Use integers between 10 and 50.
 
         Pick the 1 to 3 categories the entry clearly demonstrates, with a one-line reason quoting the entry's evidence. If none clearly fit, return an empty awards array.
+
+        Examples:
+        Log entry: Practiced scales on the piano for 20 minutes
+        {"awards":[{"categoryId":"music","xp":10,"reason":"practiced piano scales"}]}
+        Log entry: Filed my quarterly taxes and set up next month's budget
+        {"awards":[{"categoryId":"personal-finance","xp":25,"reason":"filed taxes and set up a budget"}]}
+        Log entry: Ran through my slides out loud before the demo
+        {"awards":[{"categoryId":"public-speaking","xp":10,"reason":"rehearsed a spoken presentation"}]}
+        Log entry: Scrolled social media for a while before bed
+        {"awards":[]}
 
         Reply with JSON only, exactly this shape:
         {"awards":[{"categoryId":"<id>","xp":<10-50>,"reason":"<one short line>"}]}
         /no_think
         """
+    }
+
+    /// First clause of a category description, capped — enough grounding to
+    /// separate "music" from "ai-engineering" without bloating the prompt.
+    static func shortDescription(_ description: String) -> String {
+        let firstSentence = description.split(
+            separator: ".", maxSplits: 1, omittingEmptySubsequences: true
+        ).first.map(String.init) ?? description
+        return String(firstSentence.prefix(90)).trimmingCharacters(in: .whitespaces)
     }
 
     static func userPrompt(entry: String) -> String {
