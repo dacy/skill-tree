@@ -10,7 +10,9 @@ import SwiftUI
 /// inputs: no view state, fully unit-testable (see GraphGeometryTests).
 enum GraphGeometry {
     static let leadingMargin: CGFloat = 40
-    static let topMargin: CGFloat = 60
+    /// Headroom for the crown: every capstone rides `spineLift` above its
+    /// row, so the top row's capstone needs that much extra top margin.
+    static let topMargin: CGFloat = 60 + spineLift
     static let slotSpacing: CGFloat = 150
     static let tierSpacing: CGFloat = 170
     /// Half of the 110pt node hit area — nodes are centered within their cell
@@ -29,6 +31,19 @@ enum GraphGeometry {
             x: leadingMargin + CGFloat(slot) * slotSpacing + nodeHalfExtent,
             y: topMargin + CGFloat(tier) * tierSpacing + nodeHalfExtent
         )
+    }
+
+    /// Vertical lift of the spine column: capstones sit between their row
+    /// and the next as junctions. 0.6 of a tier (not 0.5) so a straight feed
+    /// line from column 0 clears column 1's circle instead of grazing it.
+    static var spineLift: CGFloat { tierSpacing * 0.6 }
+
+    /// Content-space center of a node on its visual row, spine lift applied:
+    /// capstones ride above the row; regulars sit on it.
+    static func nodePosition(row: Int, slot: Int) -> CGPoint {
+        var point = position(tier: row, slot: slot)
+        if slot == TreeAssembler.capstoneSlot { point.y -= spineLift }
+        return point
     }
 
     /// The content-space size that fits every node of `tree`, trailing

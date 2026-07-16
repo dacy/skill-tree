@@ -118,6 +118,34 @@ import Testing
         #expect(size.height - farthest.y <= GraphGeometry.nodeHalfExtent + GraphGeometry.bottomMargin)
     }
 
+    // MARK: - Spine lift (spec 2026-07-15: capstones ride above their row)
+
+    @Test func spineSlotRidesAboveItsRowByTheLift() {
+        let onRow = GraphGeometry.position(tier: 2, slot: TreeAssembler.capstoneSlot)
+        let lifted = GraphGeometry.nodePosition(row: 2, slot: TreeAssembler.capstoneSlot)
+        #expect(lifted.x == onRow.x)
+        #expect(lifted.y == onRow.y - GraphGeometry.spineLift)
+    }
+
+    @Test func regularSlotsAreNotLifted() {
+        for slot in 0...2 {
+            #expect(GraphGeometry.nodePosition(row: 1, slot: slot)
+                == GraphGeometry.position(tier: 1, slot: slot))
+        }
+    }
+
+    @Test func liftClearsIntermediateCirclesOnFeedLines() {
+        // A straight feed line from column 0 to the lifted capstone must pass
+        // the column-1 circle (radius 27, the regular diameter 54 / 2) with
+        // clearance: at column 1's x, the line has dropped lift/3.
+        #expect(GraphGeometry.spineLift / 3 > 27 + 2)
+    }
+
+    @Test func topRowSpineNodeStaysInsideContent() {
+        let crown = GraphGeometry.nodePosition(row: 0, slot: TreeAssembler.capstoneSlot)
+        #expect(crown.y - GraphGeometry.nodeHalfExtent >= 0)
+    }
+
     @Test func emptyTreeYieldsPositiveNonCrashingContentSize() {
         let empty = GeneratedTree(categoryId: category.id, nodes: [], edges: [])
         let size = GraphGeometry.contentSize(for: empty)
