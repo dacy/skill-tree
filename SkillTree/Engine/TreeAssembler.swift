@@ -85,9 +85,10 @@ extension GeneratedTree {
 /// `Date.now` — same inputs, identical tree, so the graph never jitters.
 enum TreeAssembler {
 
-    /// Template topology: three parallel tracks (slots 0–2) plus a capstone
-    /// spine (slot 3): the capstone of tier N requires the previous rendered
-    /// tier's capstone and two same-tier nodes.
+    /// Template topology (spec 2026-07-15): a connected web — three columns
+    /// of regulars (slots 0–2) joined by tracks and an alternating diagonal
+    /// weave, plus a capstone spine (slot 3) fed by each tier's first two
+    /// regulars and re-entering the web at the next tier's last regular.
     static let capstoneSlot = 3
     static let maxNodesPerTier = 4
     static let tierRange = 1...5
@@ -240,13 +241,23 @@ enum TreeAssembler {
 
     // MARK: Edge threading
 
-    /// The V1 template topology as a runtime skeleton over whatever nodes were
-    /// selected: track edges connect same-slot nodes of consecutive rendered
-    /// tiers; the capstone of a tier requires the previous rendered tier's
-    /// capstone plus its own tier's first two nodes. First-tier regulars are
-    /// roots. Edges only ever point from an earlier rendered tier to a later
-    /// one or from a regular to its same-tier capstone, so the graph is
-    /// acyclic by construction.
+    /// Connected-web topology (spec 2026-07-15) as a runtime skeleton over
+    /// whatever nodes were selected:
+    /// - Tracks: same column position across consecutive rendered tiers,
+    ///   falling back to the previous capstone, then its last regular.
+    /// - Weave: an X of diagonals between adjacent columns, alternating
+    ///   sides per tier pair (even pairs cross columns 0↔1, odd pairs 1↔2),
+    ///   so paths braid up the graph.
+    /// - Feeds: the tier's first two regulars gate its capstone — claims pin
+    ///   to the front, so any two claims in a tier keep opening its capstone.
+    /// - Spine: capstone → capstone.
+    /// - Re-entry: capstone → the next tier's last regular, so capstones
+    ///   rejoin the web instead of dead-ending.
+    /// First-tier regulars are roots. Edges only ever point from an earlier
+    /// rendered tier to a later one or from a regular to its same-tier
+    /// capstone, so the graph is acyclic by construction. The track fallback
+    /// and re-entry can emit the same edge; duplicates are removed
+    /// order-preservingly to keep determinism.
     private static func thread(
         renderedTiers: [Int],
         nodesByTier: [Int: [TreeNode]]
@@ -269,7 +280,7 @@ enum TreeAssembler {
                 let previousRegulars = previous.filter { $0.slot != capstoneSlot }
 
                 for (track, node) in regulars.enumerated() {
-                    // Track edge: same track in the previous rendered tier,
+                    // Track edge: same column in the previous rendered tier,
                     // falling back to its capstone, then its last regular.
                     let source = track < previousRegulars.count
                         ? previousRegulars[track]
@@ -278,8 +289,25 @@ enum TreeAssembler {
                         edges.append(TreeEdge(fromId: source.id, toId: node.id))
                     }
                 }
-                if let capstone, let previousCapstone {
-                    edges.append(TreeEdge(fromId: previousCapstone.id, toId: capstone.id))
+
+                // Weave: alternate the crossed column pair per tier pair.
+                let (left, right) = (index - 1).isMultiple(of: 2) ? (0, 1) : (1, 2)
+                if previousRegulars.count > left, regulars.count > right {
+                    edges.append(TreeEdge(
+                        fromId: previousRegulars[left].id, toId: regulars[right].id))
+                }
+                if previousRegulars.count > right, regulars.count > left {
+                    edges.append(TreeEdge(
+                        fromId: previousRegulars[right].id, toId: regulars[left].id))
+                }
+
+                if let previousCapstone {
+                    if let capstone {
+                        edges.append(TreeEdge(fromId: previousCapstone.id, toId: capstone.id))
+                    }
+                    if let reentry = regulars.last {
+                        edges.append(TreeEdge(fromId: previousCapstone.id, toId: reentry.id))
+                    }
                 }
             }
             if let capstone {
@@ -288,6 +316,7 @@ enum TreeAssembler {
                 }
             }
         }
-        return edges
+        var seen: Set<TreeEdge> = []
+        return edges.filter { seen.insert($0).inserted }
     }
 }

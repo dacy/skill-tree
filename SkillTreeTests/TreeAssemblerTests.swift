@@ -274,6 +274,61 @@ import Testing
         }
     }
 
+    // MARK: Connected web topology (spec 2026-07-15)
+
+    /// Fresh full tree: regulars fill by id rank — a, b, c at slots 0, 1, 2
+    /// per tier — so the weave's expected endpoints are exact.
+    @Test func weaveAlternatesBetweenAdjacentColumnPairs() {
+        let tree = assemble()
+        // Even pair (t1→t2) crosses columns 0↔1.
+        #expect(tree.edges.contains(TreeEdge(fromId: "t1-a", toId: "t2-b")))
+        #expect(tree.edges.contains(TreeEdge(fromId: "t1-b", toId: "t2-a")))
+        #expect(!tree.edges.contains(TreeEdge(fromId: "t1-b", toId: "t2-c")))
+        // Odd pair (t2→t3) crosses columns 1↔2.
+        #expect(tree.edges.contains(TreeEdge(fromId: "t2-b", toId: "t3-c")))
+        #expect(tree.edges.contains(TreeEdge(fromId: "t2-c", toId: "t3-b")))
+        #expect(!tree.edges.contains(TreeEdge(fromId: "t2-a", toId: "t3-b")))
+        // And back to 0↔1 for t3→t4.
+        #expect(tree.edges.contains(TreeEdge(fromId: "t3-a", toId: "t4-b")))
+        #expect(tree.edges.contains(TreeEdge(fromId: "t3-b", toId: "t4-a")))
+    }
+
+    @Test func capstonesReenterTheWebThroughTheNextTiersLastRegular() {
+        let tree = assemble()
+        #expect(tree.edges.contains(TreeEdge(fromId: "t1-cap", toId: "t2-c")))
+        #expect(tree.edges.contains(TreeEdge(fromId: "t4-cap", toId: "t5-c")))
+    }
+
+    @Test func capstoneFeedsAreTheTiersFirstTwoRegulars() {
+        let tree = assemble()
+        let feeds = Set(tree.prerequisites(of: tree.node(id: "t2-cap")!).map(\.id))
+        // First two regulars plus the spine predecessor.
+        #expect(feeds == ["t2-a", "t2-b", "t1-cap"])
+    }
+
+    @Test func everyNodeAboveTierOneHasAtLeastTwoConnections() {
+        let tree = assemble()
+        var degree: [String: Int] = [:]
+        for edge in tree.edges {
+            degree[edge.fromId, default: 0] += 1
+            degree[edge.toId, default: 0] += 1
+        }
+        for node in tree.nodes where node.tier > 1 {
+            #expect(degree[node.id, default: 0] >= 2, "\(node.id) is barely connected")
+        }
+    }
+
+    @Test func threadingNeverEmitsDuplicateEdges() {
+        // Thin tier 1 (one regular + capstone) under a full tier 2: the
+        // track fallback routes tier 2's last regular to the tier-1 capstone,
+        // and the re-entry rule wants that exact edge again.
+        let thinPool = [atom("t1-a", tier: 1), atom("t1-cap", tier: 1, capstone: true)]
+            + pool.filter { $0.tier == 2 }
+        let tree = TreeAssembler.assemble(
+            category: category, pool: thinPool, claims: [], recentEntries: [])
+        #expect(tree.edges.count == Set(tree.edges).count)
+    }
+
     @Test func fingerprintChangesWhenRelevanceRotatesSelection() {
         let before = assemble(claims: [claim(atomId: "t1-a", tier: 1)])
         let after = assemble(
