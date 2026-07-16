@@ -63,10 +63,25 @@ extension GeneratedTree {
         edges.filter { $0.toId == node.id }.compactMap { edge in self.node(id: edge.fromId) }
     }
 
-    /// A node can be claimed once every prerequisite is claimed. Roots
-    /// (no incoming edges) are always unlocked.
+    /// Unlock rules (spec 2026-07-15): a regular node unlocks when ANY
+    /// prerequisite is claimed — the web offers multiple routes in. A spine
+    /// capstone unlocks only when ALL prerequisites are claimed (previous
+    /// capstone + both same-tier feeds): capstones gate only themselves, so
+    /// they stay chase goals, never chokepoints. Roots (no incoming edges)
+    /// are always unlocked.
     func isUnlocked(_ node: TreeNode) -> Bool {
-        prerequisites(of: node).allSatisfy(\.isClaimed)
+        let sources = prerequisites(of: node)
+        guard !sources.isEmpty else { return true }
+        return requiresAllPrerequisites(node)
+            ? sources.allSatisfy(\.isClaimed)
+            : sources.contains(where: \.isClaimed)
+    }
+
+    /// True for the spine slot (ALL-prerequisites gate); false for regulars
+    /// (ANY-prerequisite). Keyed on the slot, not `isCapstone`: a second
+    /// claimed capstone renders in a regular slot and unlocks like a regular.
+    func requiresAllPrerequisites(_ node: TreeNode) -> Bool {
+        node.slot == TreeAssembler.capstoneSlot
     }
 
     /// Stable fingerprint of the node set, for the "new paths" badge.

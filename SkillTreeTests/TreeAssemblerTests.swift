@@ -329,6 +329,75 @@ import Testing
         #expect(tree.edges.count == Set(tree.edges).count)
     }
 
+    // MARK: Unlock semantics (spec 2026-07-15: ANY for regulars, ALL for capstones)
+
+    /// Synthetic web, independent of selection/slot-shuffle: r2 has two
+    /// prerequisites; claiming either one alone unlocks it.
+    private func webNode(_ id: String, tier: Int, slot: Int, claimed: Bool = false) -> TreeNode {
+        TreeNode(
+            id: id, title: id, detail: "", evidencePrompt: "", tier: tier,
+            slot: slot, xp: 10, isCapstone: slot == TreeAssembler.capstoneSlot,
+            claimId: claimed ? UUID() : nil
+        )
+    }
+
+    private func web(claimed: Set<String>) -> GeneratedTree {
+        let nodes = [
+            webNode("a", tier: 1, slot: 0, claimed: claimed.contains("a")),
+            webNode("b", tier: 1, slot: 1, claimed: claimed.contains("b")),
+            webNode("cap1", tier: 1, slot: TreeAssembler.capstoneSlot, claimed: claimed.contains("cap1")),
+            webNode("r2", tier: 2, slot: 0, claimed: claimed.contains("r2")),
+            webNode("cap2", tier: 2, slot: TreeAssembler.capstoneSlot, claimed: claimed.contains("cap2")),
+        ]
+        let edges = [
+            TreeEdge(fromId: "a", toId: "r2"),
+            TreeEdge(fromId: "b", toId: "r2"),
+            TreeEdge(fromId: "a", toId: "cap1"),
+            TreeEdge(fromId: "b", toId: "cap1"),
+            TreeEdge(fromId: "cap1", toId: "cap2"),
+            TreeEdge(fromId: "r2", toId: "cap2"),
+        ]
+        return GeneratedTree(categoryId: "user-woodworking", nodes: nodes, edges: edges)
+    }
+
+    @Test func regularUnlocksFromAnyOneClaimedPrerequisite() {
+        #expect(!web(claimed: []).isUnlocked(web(claimed: []).node(id: "r2")!))
+        #expect(web(claimed: ["a"]).isUnlocked(web(claimed: ["a"]).node(id: "r2")!))
+        #expect(web(claimed: ["b"]).isUnlocked(web(claimed: ["b"]).node(id: "r2")!))
+    }
+
+    @Test func capstoneStaysLockedUntilEveryPrerequisiteIsClaimed() {
+        #expect(!web(claimed: ["a"]).isUnlocked(web(claimed: ["a"]).node(id: "cap1")!))
+        #expect(web(claimed: ["a", "b"]).isUnlocked(web(claimed: ["a", "b"]).node(id: "cap1")!))
+        // cap2 needs BOTH the spine predecessor and its feed.
+        let partial = web(claimed: ["a", "b", "cap1"])
+        #expect(!partial.isUnlocked(partial.node(id: "cap2")!))
+        let full = web(claimed: ["a", "b", "cap1", "r2"])
+        #expect(full.isUnlocked(full.node(id: "cap2")!))
+    }
+
+    @Test func rootsAreAlwaysUnlocked() {
+        let fresh = web(claimed: [])
+        #expect(fresh.isUnlocked(fresh.node(id: "a")!))
+        #expect(fresh.isUnlocked(fresh.node(id: "b")!))
+    }
+
+    @Test func requiresAllPrerequisitesFollowsTheSpineSlot() {
+        let tree = web(claimed: [])
+        #expect(tree.requiresAllPrerequisites(tree.node(id: "cap1")!))
+        #expect(!tree.requiresAllPrerequisites(tree.node(id: "r2")!))
+    }
+
+    /// End-to-end through the assembler: one tier-1 claim opens BOTH its
+    /// track successor and its weave successor (multiple routes, ARPG-style).
+    @Test func oneClaimOpensEveryWebNeighborThroughTheAssembler() {
+        let tree = assemble(claims: [claim(atomId: "t1-a", tier: 1)])
+        #expect(tree.isUnlocked(tree.node(id: "t2-a")!))  // track
+        #expect(tree.isUnlocked(tree.node(id: "t2-b")!))  // weave
+        #expect(!tree.isUnlocked(tree.node(id: "t2-c")!)) // untouched column
+        #expect(!tree.isUnlocked(tree.node(id: "t1-cap")!)) // capstone needs both feeds
+    }
+
     @Test func fingerprintChangesWhenRelevanceRotatesSelection() {
         let before = assemble(claims: [claim(atomId: "t1-a", tier: 1)])
         let after = assemble(
