@@ -8,19 +8,8 @@ struct SkillGridView: View {
     @Environment(AppStore.self) private var store
     @State private var lensTag: String?
     @State private var showMakeSense = false
-
-    private var orderedDomains: [SkillDomain] {
-        let focus = store.data.profile.focusDomainIds
-        return store.content.domains
-            .filter { store.isMaterialized($0.id) }
-            .sorted { a, b in
-                let fa = focus.contains(a.id), fb = focus.contains(b.id)
-                if fa != fb { return fa }
-                let xa = store.xp(for: a.id), xb = store.xp(for: b.id)
-                if xa != xb { return xa > xb }
-                return a.name < b.name
-            }
-    }
+    /// Card whose "Remove from board" is awaiting confirmation.
+    @State private var pendingRemoval: CategoryDescriptor?
 
     private var lens: Lens { lensTag.map { Lens(tag: $0) } ?? .all }
 
@@ -46,7 +35,7 @@ struct SkillGridView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
-                    if orderedDomains.isEmpty {
+                    if store.boardCategories.isEmpty {
                         VStack(spacing: 6) {
                             Image(systemName: "circle.hexagongrid")
                                 .font(.title2)
@@ -69,11 +58,18 @@ struct SkillGridView: View {
                             columns: [GridItem(.flexible()), GridItem(.flexible())],
                             spacing: Theme.cardSpacing
                         ) {
-                            ForEach(orderedDomains) { domain in
-                                NavigationLink(value: SkillDestination(categoryId: domain.id, lens: .all)) {
-                                    DomainCard(domain: domain)
+                            ForEach(store.boardCategories) { category in
+                                NavigationLink(value: SkillDestination(categoryId: category.id, lens: .all)) {
+                                    CategoryCard(category: category)
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        pendingRemoval = category
+                                    } label: {
+                                        Label("Remove from board", systemImage: "minus.circle")
+                                    }
+                                }
                             }
                         }
                     }
@@ -87,6 +83,24 @@ struct SkillGridView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Skills")
+            // Spec §1 fact 3, stated to the user before removal: dematerializing
+            // touches no other fact — history, claims, and levels return intact.
+            .confirmationDialog(
+                "Remove \(pendingRemoval?.name ?? "this skill") from your board?",
+                isPresented: Binding(
+                    get: { pendingRemoval != nil },
+                    set: { if !$0 { pendingRemoval = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: pendingRemoval
+            ) { category in
+                Button("Remove from board", role: .destructive) {
+                    store.dematerialize(categoryId: category.id)
+                    pendingRemoval = nil
+                }
+            } message: { _ in
+                Text("This removes the skill from the board but touches no other fact. Your history, claims, and levels return intact if you re-materialize it.")
+            }
             .navigationDestination(for: SkillDestination.self) { destination in
                 // V1 relic gone from the grid: every card now opens the
                 // generated graph. Unmaterialized categories (domains the
@@ -159,51 +173,55 @@ struct SkillGridView: View {
     }
 }
 
-struct DomainCard: View {
+/// One board card, source-blind: any materialized category (library or
+/// user-defined) renders identically. Rank comes from capstone claims
+/// (`store.rankName`), never XP; the claim count replaces the V1 x/y
+/// milestone fraction — generated trees have no fixed denominator.
+struct CategoryCard: View {
     @Environment(AppStore.self) private var store
-    let domain: SkillDomain
+    let category: CategoryDescriptor
 
     var body: some View {
-        let xp = store.xp(for: domain.id)
+        let xp = store.xp(for: category.id)
         let progress = XPEngine.levelProgress(forXP: xp)
-        let completed = domain.allMilestones.filter { store.isCompleted($0.id) }.count
+        let claimCount = store.data.claims.count { $0.categoryId == category.id }
 
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 ZStack {
                     Circle()
-                        .fill(domain.gradient)
+                        .fill(category.gradient)
                         .frame(width: 44, height: 44)
-                    SafeSymbol(name: domain.sfSymbol)
+                    SafeSymbol(name: category.sfSymbol)
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.white)
                 }
-                .glow(domain.color, radius: 6, active: xp > 0)
+                .glow(category.color, radius: 6, active: xp > 0)
                 Spacer()
                 ZStack {
-                    ProgressRing(progress: progress.fraction, color: domain.color, lineWidth: 4)
+                    ProgressRing(progress: progress.fraction, color: category.color, lineWidth: 4)
                         .frame(width: 40, height: 40)
                     Text("\(progress.level)")
                         .font(.stat(15))
-                        .foregroundStyle(domain.color)
+                        .foregroundStyle(category.color)
                 }
                 .accessibilityLabel("Level \(progress.level)")
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(domain.name)
+                Text(category.name)
                     .font(.headline)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                Text(store.rank(for: domain))
+                Text(store.rankName(categoryId: category.id))
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(xp > 0 ? domain.color : .secondary)
+                    .foregroundStyle(xp > 0 ? category.color : .secondary)
             }
 
             HStack(spacing: 4) {
                 Image(systemName: "checkmark.seal.fill")
                     .font(.caption2)
-                Text("\(completed)/\(domain.allMilestones.count)")
+                Text("\(claimCount) claimed")
                     .font(.caption.monospacedDigit())
                 Spacer()
                 Text("\(xp.compactXP) XP")

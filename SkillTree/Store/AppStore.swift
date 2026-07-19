@@ -243,6 +243,22 @@ final class AppStore {
         data.materialized.contains { $0.categoryId == categoryId }
     }
 
+    /// The board: materialized categories of every source (library |
+    /// userDefined; synthesized arrives in Phase E), focus picks first, then
+    /// projected XP descending, then name — the grid's one ordering.
+    var boardCategories: [CategoryDescriptor] {
+        let focus = data.profile.focusDomainIds
+        return effectiveCategories
+            .filter { isMaterialized($0.id) }
+            .sorted { a, b in
+                let fa = focus.contains(a.id), fb = focus.contains(b.id)
+                if fa != fb { return fa }
+                let xa = xp(for: a.id), xb = xp(for: b.id)
+                if xa != xb { return xa > xb }
+                return a.name < b.name
+            }
+    }
+
     /// Stores only the category identity — never structure. Levels, claims,
     /// and history for it already exist as facts and light up retroactively.
     func materialize(category: CategoryDescriptor) {

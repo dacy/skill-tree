@@ -140,4 +140,55 @@ import Testing
         #expect(store.removeUserAtom(id: "nope") == false)
         #expect(store.removeUserAtom(id: "ai-engineering-t1-m1") == false)  // KB atoms are not removable
     }
+
+    // MARK: Board enumeration
+
+    @Test func boardCategoriesEnumeratesAllMaterializedSources() throws {
+        let store = woodworkingStore()
+        store.materialize(category: try #require(
+            store.effectiveCategories.first { $0.id == "user-woodworking" }))
+        store.materialize(category: try #require(
+            store.effectiveCategories.first { $0.id == "ai-engineering" }))
+        // An unmaterialized KB category must NOT appear.
+        let ids = store.boardCategories.map(\.id)
+        #expect(ids.contains("user-woodworking"))
+        #expect(ids.contains("ai-engineering"))
+        #expect(ids.count == 2)
+    }
+
+    @Test func boardCategoriesOrdersFocusThenXPThenName() throws {
+        let store = woodworkingStore()
+        // finishOnboarding records the focus pick and materializes it.
+        store.finishOnboarding(name: "T", focusDomainIds: ["music"])
+        for id in ["ai-engineering", "user-woodworking"] {
+            store.materialize(category: try #require(
+                store.effectiveCategories.first { $0.id == id }))
+        }
+        // ai-engineering gets XP; music is a focus pick and still leads.
+        store.addEntry(
+            text: "Wrote a system prompt for our RAG agent and fixed a hallucination", tags: [])
+        let ids = store.boardCategories.map(\.id)
+        #expect(ids == ["music", "ai-engineering", "user-woodworking"])
+    }
+
+    @Test func dematerializeRemovesOnlyTheMaterializationFact() throws {
+        let store = woodworkingStore()
+        let category = try #require(
+            store.effectiveCategories.first { $0.id == "user-woodworking" })
+        store.materialize(category: category)
+        store.addUserAtom(atom())
+        store.claim(
+            atom: try #require(store.capabilityAtom(id: "user-woodworking-build-a-box")),
+            categoryId: "user-woodworking", evidence: "photo", tags: [])
+        store.dematerialize(categoryId: "user-woodworking")
+        #expect(!store.isMaterialized("user-woodworking"))
+        #expect(store.boardCategories.isEmpty)
+        // Every other fact is intact, and re-materializing restores the board.
+        #expect(store.data.claims.count == 1)
+        #expect(store.data.userAtoms.count == 1)
+        #expect(store.xp(for: "user-woodworking") == 25)
+        store.materialize(category: category)
+        #expect(store.boardCategories.map(\.id) == ["user-woodworking"])
+        #expect(store.xp(for: "user-woodworking") == 25)
+    }
 }
