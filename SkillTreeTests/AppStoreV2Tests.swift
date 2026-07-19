@@ -117,23 +117,21 @@ import Testing
 
     // MARK: V1 view bridge
 
-    /// completeMilestone (V1 relic) is retired in V4; isCompleted,
-    /// completedMilestoneIds, and UserData.completions all survive it
-    /// (ProfileView/SkillGridView still use them) and need coverage against
-    /// a claim made through the plain claim(atom:) entry point instead.
-    @Test func isCompletedAndCompletedMilestoneIdsTrackClaimsMadeDirectly() throws {
+    /// Phase D retired the remaining V1 bridge members (isCompleted,
+    /// UserData.completions, rank(for:), rankedDomains, primaryDomain) —
+    /// completedMilestoneIds survives (ComposerView feeds it to
+    /// Classifier.classify) and stays pinned against a claim made through
+    /// the plain claim(atom:) entry point.
+    @Test func completedMilestoneIdsTrackClaimsMadeDirectly() throws {
         let store = freshStore()
-        let (domain, milestone) = try #require(store.content.milestone(id: "ai-engineering-t1-m1"))
-        let (categoryId, atom) = try #require(store.kb.atom(id: milestone.id))
+        let (categoryId, atom) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
         store.materialize(category: try #require(store.effectiveCategories.first { $0.id == categoryId }))
         store.claim(atom: atom, categoryId: categoryId, evidence: "shipped", tags: [])
-        #expect(store.isCompleted("ai-engineering-t1-m1"))
         #expect(store.completedMilestoneIds == ["ai-engineering-t1-m1"])
-        let completion = try #require(store.data.completions.first)
-        #expect(completion.evidence == "shipped")
-        #expect(completion.domainId == domain.id)
-        #expect(completion.xp == 100)
-        #expect(store.data.completions.count == 1)
+        let claim = try #require(store.data.claims.first)
+        #expect(claim.evidence == "shipped")
+        #expect(claim.categoryId == categoryId)
+        #expect(claim.xp == 100)
     }
 
     /// `claimMaterializingIfNeeded` is the explicit-claim path (suggestion
@@ -165,17 +163,15 @@ import Testing
 
     @Test func rankComesFromCapstoneClaimsOnly() throws {
         let store = freshStore()
-        let domain = try #require(store.content.domain(id: "ai-engineering"))
-        store.materialize(category: try #require(store.effectiveCategories.first { $0.id == domain.id }))
-        #expect(store.rank(for: domain) == "Unranked")
+        store.materialize(category: try #require(store.effectiveCategories.first { $0.id == "ai-engineering" }))
+        #expect(store.rankName(categoryId: "ai-engineering") == "Unranked")
         // Non-capstone claims never grant a title.
         let (categoryId, m1) = try #require(store.kb.atom(id: "ai-engineering-t1-m1"))
         store.claim(atom: m1, categoryId: categoryId, evidence: "e", tags: [])
-        #expect(store.rank(for: domain) == "Unranked")
+        #expect(store.rankName(categoryId: "ai-engineering") == "Unranked")
         // The tier-1 capstone does.
         let (_, capstone) = try #require(store.kb.atom(id: "ai-engineering-t1-m4"))
         store.claim(atom: capstone, categoryId: categoryId, evidence: "e", tags: [])
-        #expect(store.rank(for: domain) == "Novice")
         #expect(store.rankName(categoryId: "ai-engineering") == "Novice")
     }
 

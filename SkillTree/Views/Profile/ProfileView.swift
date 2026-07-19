@@ -1,6 +1,9 @@
 import SwiftUI
 
 /// The character sheet: who you are becoming, in numbers you earned.
+/// Category-keyed since Phase D — top skills, stats, badges, and the share
+/// card all read materialized-category projections (all sources), so user
+/// categories are first-class citizens here.
 struct ProfileView: View {
     @Environment(AppStore.self) private var store
     @Environment(ModelManager.self) private var modelManager
@@ -12,7 +15,7 @@ struct ProfileView: View {
 
     /// A cheap fingerprint of everything the share card draws from.
     private var shareSignature: String {
-        "\(store.totalXP)-\(store.currentStreak)-\(store.data.completions.count)-\(store.data.entries.count)"
+        "\(store.totalXP)-\(store.currentStreak)-\(store.data.claims.count)-\(store.data.entries.count)"
     }
 
     var body: some View {
@@ -61,7 +64,7 @@ struct ProfileView: View {
             ZStack {
                 Circle()
                     .fill(
-                        (store.primaryDomain?.gradient)
+                        (store.primaryCategory?.gradient)
                             ?? LinearGradient(colors: [.gray, .gray.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
                     )
                     .frame(width: 76, height: 76)
@@ -69,14 +72,14 @@ struct ProfileView: View {
                     .font(.stat(28))
                     .foregroundStyle(.white)
             }
-            .glow(store.primaryDomain?.color ?? .gray, radius: 12, active: store.totalXP > 0)
+            .glow(store.primaryCategory?.color ?? .gray, radius: 12, active: store.totalXP > 0)
 
             Text(displayName)
                 .font(.title3.bold())
 
             Text(classLine(overallLevel: overallLevel))
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(store.primaryDomain?.color ?? .secondary)
+                .foregroundStyle(store.primaryCategory?.color ?? .secondary)
         }
         .frame(maxWidth: .infinity)
         .card()
@@ -86,37 +89,37 @@ struct ProfileView: View {
         HStack(spacing: Theme.cardSpacing) {
             StatTile(value: store.totalXP.compactXP, label: "Total XP", symbol: "sparkles", tint: .indigo)
             StatTile(value: "\(store.currentStreak)", label: "Day Streak", symbol: "flame.fill", tint: .orange)
-            StatTile(value: "\(store.data.completions.count)", label: "Milestones", symbol: "checkmark.seal.fill", tint: .teal)
+            StatTile(value: "\(store.data.claims.count)", label: "Milestones", symbol: "checkmark.seal.fill", tint: .teal)
         }
     }
 
     @ViewBuilder
     private var topSkills: some View {
-        let ranked = store.rankedDomains.prefix(6)
+        let ranked = store.rankedCategories.prefix(6)
         if !ranked.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Top Skills")
                     .font(.headline)
                 let maxXP = max(ranked.first?.xp ?? 1, 1)
-                ForEach(Array(ranked), id: \.domain.id) { item in
+                ForEach(Array(ranked), id: \.category.id) { item in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            SafeSymbol(name: item.domain.sfSymbol)
+                            SafeSymbol(name: item.category.sfSymbol)
                                 .font(.caption)
-                                .foregroundStyle(item.domain.color)
-                            Text(item.domain.name)
+                                .foregroundStyle(item.category.color)
+                            Text(item.category.name)
                                 .font(.subheadline.weight(.medium))
                             Spacer()
-                            Text("Lv \(store.level(for: item.domain.id))")
+                            Text("Lv \(store.level(for: item.category.id))")
                                 .font(.caption.weight(.bold).monospacedDigit())
-                                .foregroundStyle(item.domain.color)
+                                .foregroundStyle(item.category.color)
                         }
                         GeometryReader { proxy in
                             ZStack(alignment: .leading) {
                                 Capsule()
-                                    .fill(item.domain.color.opacity(0.15))
+                                    .fill(item.category.color.opacity(0.15))
                                 Capsule()
-                                    .fill(item.domain.gradient)
+                                    .fill(item.category.gradient)
                                     .frame(width: proxy.size.width * CGFloat(item.xp) / CGFloat(maxXP))
                             }
                         }
@@ -139,32 +142,36 @@ struct ProfileView: View {
 
     @ViewBuilder
     private var badgeWall: some View {
-        let completions = store.data.completions.sorted { $0.date > $1.date }
-        if !completions.isEmpty {
+        // Claims are self-contained snapshots: the wall renders straight
+        // from them (title + category identity), so user-atom and synthesized
+        // claims all show — nothing depends on bundled V1 content anymore.
+        let claims = store.data.claims.sorted { $0.date > $1.date }
+        if !claims.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Earned Milestones")
                     .font(.headline)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 64))], spacing: 14) {
-                    ForEach(completions) { completion in
-                        if let (domain, milestone) = store.content.milestone(id: completion.milestoneId) {
-                            VStack(spacing: 5) {
-                                ZStack {
-                                    Circle()
-                                        .fill(domain.gradient)
-                                        .frame(width: 48, height: 48)
-                                    SafeSymbol(name: milestone.sfSymbol)
-                                        .font(.system(size: 20, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                }
-                                .glow(domain.color, radius: 6)
-                                Text(milestone.title)
-                                    .font(.system(size: 9, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.center)
+                    ForEach(claims) { claim in
+                        let category = store.effectiveCategories.first { $0.id == claim.categoryId }
+                        VStack(spacing: 5) {
+                            ZStack {
+                                Circle()
+                                    .fill(category?.gradient ?? LinearGradient(
+                                        colors: [.gray, .gray.opacity(0.6)],
+                                        startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 48, height: 48)
+                                SafeSymbol(name: category?.sfSymbol ?? "checkmark.seal.fill")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundStyle(.white)
                             }
-                            .accessibilityLabel("\(milestone.title), \(domain.name)")
+                            .glow(category?.color ?? .gray, radius: 6)
+                            Text(claim.title)
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
                         }
+                        .accessibilityLabel("\(claim.title), \(category?.name ?? claim.categoryId)")
                     }
                 }
             }
@@ -283,31 +290,34 @@ struct ProfileView: View {
     }
 
     private var shareData: ShareCardData {
-        let top = store.rankedDomains.prefix(3).map { item in
+        let top = store.rankedCategories.prefix(3).map { item in
             ShareCardData.Skill(
-                name: item.domain.name,
-                sfSymbol: item.domain.sfSymbol,
-                color: item.domain.color,
-                level: store.level(for: item.domain.id),
-                rank: store.rank(for: item.domain)
+                name: item.category.name,
+                sfSymbol: item.category.sfSymbol,
+                color: item.category.color,
+                level: store.level(for: item.category.id),
+                rank: store.rankName(categoryId: item.category.id)
             )
         }
-        let latest = store.data.completions
+        let latest = store.data.claims
             .sorted { $0.date > $1.date }
             .prefix(2)
-            .compactMap { completion -> ShareCardData.Badge? in
-                guard let (domain, milestone) = store.content.milestone(id: completion.milestoneId) else { return nil }
-                return ShareCardData.Badge(title: milestone.title, sfSymbol: milestone.sfSymbol, color: domain.color)
+            .map { claim -> ShareCardData.Badge in
+                let category = store.effectiveCategories.first { $0.id == claim.categoryId }
+                return ShareCardData.Badge(
+                    title: claim.title,
+                    sfSymbol: category?.sfSymbol ?? "checkmark.seal.fill",
+                    color: category?.color ?? .gray)
             }
         return ShareCardData(
             name: displayName,
             classLine: classLine(overallLevel: XPEngine.level(forXP: store.totalXP)),
-            skillsActive: store.rankedDomains.count,
+            skillsActive: store.rankedCategories.count,
             streak: store.currentStreak,
-            milestones: store.data.completions.count,
+            milestones: store.data.claims.count,
             topSkills: Array(top),
             latestBadges: Array(latest),
-            primaryColor: store.primaryDomain?.color ?? .indigo
+            primaryColor: store.primaryCategory?.color ?? .indigo
         )
     }
 
@@ -323,7 +333,7 @@ struct ProfileView: View {
     }
 
     private func classLine(overallLevel: Int) -> String {
-        if let primary = store.primaryDomain {
+        if let primary = store.primaryCategory {
             return "\(primary.name) · Level \(overallLevel)"
         }
         return "Unwritten · Level \(overallLevel)"

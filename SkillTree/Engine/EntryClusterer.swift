@@ -16,8 +16,15 @@ protocol SentenceEmbedding {
 struct NLSentenceEmbedding: SentenceEmbedding {
     private let embedding: NLEmbedding?
 
-    init(language: NLLanguage = .english) {
-        embedding = NLEmbedding.sentenceEmbedding(for: language)
+    /// Defaults to the user's current language, falling back to English when
+    /// the locale carries none or the OS has no sentence-embedding asset for
+    /// it — so non-English devices cluster their own language when they can.
+    init(language: NLLanguage? = nil) {
+        let preferred = language
+            ?? Locale.current.language.languageCode.map { NLLanguage(rawValue: $0.identifier) }
+            ?? .english
+        embedding = NLEmbedding.sentenceEmbedding(for: preferred)
+            ?? NLEmbedding.sentenceEmbedding(for: .english)
     }
 
     func vector(for text: String) -> [Float]? {
@@ -84,8 +91,12 @@ enum EntryClusterer {
                 )
             }
             .sorted {
-                $0.entryIds.count == $1.entryIds.count
-                    ? $0.entryIds.first!.uuidString < $1.entryIds.first!.uuidString
+                // Invariant: every cluster is seeded with its first entry, so
+                // entryIds is never empty — but don't crash if that changes.
+                let a = $0.entryIds.first?.uuidString ?? ""
+                let b = $1.entryIds.first?.uuidString ?? ""
+                return $0.entryIds.count == $1.entryIds.count
+                    ? a < b
                     : $0.entryIds.count > $1.entryIds.count
             }
     }

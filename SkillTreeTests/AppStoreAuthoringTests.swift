@@ -191,4 +191,30 @@ import Testing
         #expect(store.boardCategories.map(\.id) == ["user-woodworking"])
         #expect(store.xp(for: "user-woodworking") == 25)
     }
+
+    // MARK: Profile projections (Task 9)
+
+    @Test func rankedCategoriesScopeToMaterializedAndIncludeUserCategories() throws {
+        let store = woodworkingStore()
+        // XP lands in ai-engineering, but it is NOT materialized: the
+        // character sheet only counts skills on the board.
+        store.addEntry(
+            text: "Wrote a system prompt for our RAG agent and fixed a hallucination", tags: [])
+        #expect(store.rankedCategories.isEmpty)
+        #expect(store.primaryCategory == nil)
+
+        store.materialize(category: try #require(
+            store.effectiveCategories.first { $0.id == "user-woodworking" }))
+        store.addUserAtom(atom())
+        store.claim(
+            atom: try #require(store.capabilityAtom(id: "user-woodworking-build-a-box")),
+            categoryId: "user-woodworking", evidence: "photo", tags: [])
+        store.materialize(category: try #require(
+            store.effectiveCategories.first { $0.id == "ai-engineering" }))
+
+        // ai-engineering: 36 entry XP; user-woodworking: 25 claim XP.
+        #expect(store.rankedCategories.map(\.category.id) == ["ai-engineering", "user-woodworking"])
+        #expect(store.rankedCategories.map(\.xp) == [36, 25])
+        #expect(store.primaryCategory?.id == "ai-engineering")
+    }
 }

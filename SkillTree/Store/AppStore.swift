@@ -280,6 +280,21 @@ final class AppStore {
         save()
     }
 
+    /// Materialized categories (all sources) by projected investment — the
+    /// "character build" ordering Profile and the share card use. Unlike the
+    /// board, focus picks get no boost here: investment is the only axis.
+    var rankedCategories: [(category: CategoryDescriptor, xp: Int)] {
+        effectiveCategories
+            .filter { isMaterialized($0.id) }
+            .map { (category: $0, xp: xp(for: $0.id)) }
+            .filter { $0.xp > 0 }
+            .sorted { $0.xp == $1.xp ? $0.category.id < $1.category.id : $0.xp > $1.xp }
+    }
+
+    var primaryCategory: CategoryDescriptor? {
+        rankedCategories.first?.category
+    }
+
     /// Adding a category changes the category-set stamp, so the projection
     /// rebuilds immediately (and the persisted stamp stays consistent).
     /// Every cached LLM classification is stamp-invalidated by the new set —
@@ -575,8 +590,9 @@ final class AppStore {
         ))
     }
 
-    /// Explicit-claim path for categories not yet on the board (today: the
-    /// suggestion flow): a confirmed claim is materialization-worthy intent,
+    /// Explicit-claim path for categories not yet on the board (the
+    /// suggestion flow and the prior-experience checklist): a confirmed
+    /// claim is materialization-worthy intent,
     /// so this puts the category on the board and then claims atomically.
     /// Browsing/navigation must never materialize — only this, on user
     /// confirmation. Returns whether the claim itself was accepted (see
