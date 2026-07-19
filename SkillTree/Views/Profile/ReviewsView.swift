@@ -30,6 +30,9 @@ struct ReviewsView: View {
     @State private var customEnd = Date.now
     @State private var narrative: String?
     @State private var isDrafting = false
+    /// Bumped by clearNarrative() so an in-flight draft started under old
+    /// filters can never land its result on a changed digest.
+    @State private var draftGeneration = 0
     /// Cached so ImageRenderer runs only when the inputs change, not per
     /// body evaluation (same pattern as ProfileView's share card).
     @State private var shareImage = Image(systemName: "circle.hexagongrid.fill")
@@ -417,15 +420,18 @@ struct ReviewsView: View {
             uniqueKeysWithValues: store.effectiveCategories.map { ($0.id, $0.name) })
         let label = periodLabel
         isDrafting = true
+        let generation = draftGeneration
         Task {
             let summary = await LLMReviewNarrator(runtime: runtime)
                 .summary(digest: digest, categoryNames: names, periodLabel: label)
+            guard generation == draftGeneration else { return }
             if let summary { narrative = summary }
             isDrafting = false
         }
     }
 
     private func clearNarrative() {
+        draftGeneration += 1
         narrative = nil
         isDrafting = false
     }
