@@ -115,6 +115,7 @@ struct SkillGraphView: View {
     @State private var previewMode: Bool
     @State private var selectedNode: TreeNode?
     @State private var justMaterialized = false
+    @State private var showAtomEditor = false
 
     init(category: CategoryDescriptor, previewMode: Bool = false, lens: Lens = .all) {
         self.category = category
@@ -151,6 +152,22 @@ struct SkillGraphView: View {
         .safeAreaInset(edge: .bottom) {
             if previewMode, tree != nil {
                 materializeButton
+            }
+        }
+        .toolbar {
+            if !previewMode {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showAtomEditor = true
+                    } label: {
+                        Label("Edit milestones", systemImage: "slider.horizontal.3")
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showAtomEditor) {
+            NavigationStack {
+                AtomEditorView(category: category)
             }
         }
         .overlay {
@@ -259,11 +276,22 @@ struct SkillGraphView: View {
                 .font(.largeTitle)
                 .foregroundStyle(.secondary)
             Text(category.source == .userDefined
-                ? "No milestone ladder yet — keep logging, and this skill keeps tallying XP. You'll author its milestones when the editor arrives."
+                ? "No milestone ladder yet — keep logging, and this skill keeps tallying XP. Or author its milestones now."
                 : "No milestones here yet — add your own or keep logging")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+            if !previewMode {
+                Button {
+                    showAtomEditor = true
+                } label: {
+                    Label("Add your first milestone", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(category.color)
+                .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(32)
