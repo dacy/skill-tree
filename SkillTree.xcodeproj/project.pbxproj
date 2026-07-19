@@ -31,6 +31,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		3013C4D395CFADF859B0807C /* SkillTree-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "SkillTree-Info.plist"; sourceTree = "<group>"; };
+		3B59BE755D8A78C1274DB3E3 /* SkillTree.storekit */ = {isa = PBXFileReference; includeInIndex = 1; path = SkillTree.storekit; sourceTree = "<group>"; };
 		83029EA98165E97712BDE477 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		A100000000000000000000F1 /* SkillTree.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SkillTree.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CDEBFF89DA1C115C3119F56B /* SkillTreeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SkillTreeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -40,16 +42,22 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		5B4D9355F72B86D3176CF429 /* SkillTreeTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = SkillTreeTests;
 			sourceTree = "<group>";
 		};
 		A100000000000000000000A3 /* SkillTree */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = SkillTree;
 			sourceTree = "<group>";
 		};
 		B9B2A55D98A8ADC7D6681E76 /* SkillTreeUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = SkillTreeUITests;
 			sourceTree = "<group>";
 		};
@@ -84,6 +92,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		31FE171E2E3ADCA27122DE3D /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				3013C4D395CFADF859B0807C /* SkillTree-Info.plist */,
+				3B59BE755D8A78C1274DB3E3 /* SkillTree.storekit */,
+			);
+			name = Config;
+			path = Config;
+			sourceTree = "<group>";
+		};
 		881CC3D48C77F8E789BE1E26 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -100,6 +118,7 @@
 				881CC3D48C77F8E789BE1E26 /* Frameworks */,
 				5B4D9355F72B86D3176CF429 /* SkillTreeTests */,
 				B9B2A55D98A8ADC7D6681E76 /* SkillTreeUITests */,
+				31FE171E2E3ADCA27122DE3D /* Config */,
 			);
 			sourceTree = "<group>";
 		};
@@ -445,6 +464,7 @@
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/SkillTree-Info.plist";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -474,6 +494,7 @@
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/SkillTree-Info.plist";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
