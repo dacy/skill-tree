@@ -21,6 +21,7 @@ struct ProfileView: View {
                 VStack(spacing: Theme.cardSpacing) {
                     characterCard
                     statsRow
+                    reviewsLink
                     logInterpreterCard
                     topSkills
                     badgeWall
@@ -170,6 +171,32 @@ struct ProfileView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .card()
         }
+    }
+
+    /// Entry to Reviews & Reports (spec §5: "a surface, from Profile").
+    private var reviewsLink: some View {
+        NavigationLink {
+            ReviewsView()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "doc.text.magnifyingglass")
+                    .font(.title3)
+                    .foregroundStyle(Color.accentColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Reviews & Reports")
+                        .font(.headline)
+                    Text("Your standing through any lens · period reviews · share cards")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .card()
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Log interpreter
