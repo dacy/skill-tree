@@ -8,6 +8,7 @@ import SwiftUI
 struct MakeSenseView: View {
     @Environment(AppStore.self) private var store
     @Environment(ModelManager.self) private var modelManager
+    @Environment(SubscriptionManager.self) private var subscriptions
     @Environment(\.dismiss) private var dismiss
 
     let lens: Lens
@@ -30,6 +31,15 @@ struct MakeSenseView: View {
     @State private var clusters: [NamedCluster] = []
     @State private var namingRan = false
     @State private var materializedIds: Set<String> = []
+    /// Cluster being sent to cloud synthesis (Pro), presented as a sheet.
+    @State private var synthesisCluster: NamedCluster?
+    @State private var showPaywall = false
+    /// Read (not written) so rows re-evaluate when the DEBUG synthesis card
+    /// flips the configuration; release builds only see the Info.plist key.
+    @AppStorage(SynthesisConfiguration.endpointOverrideKey)
+    private var synthesisEndpointOverride = ""
+    @AppStorage(SynthesisConfiguration.mockEnabledKey)
+    private var synthesisMockEnabled = false
 
     var body: some View {
         NavigationStack {
@@ -57,6 +67,28 @@ struct MakeSenseView: View {
             }
         }
         .task { await analyze() }
+        // The response's category proposal + seed atoms are reviewed
+        // together; accepting creates the user category (existing creation
+        // path, materializes per Phase D) and saves the accepted atoms.
+        .sheet(item: $synthesisCluster) { cluster in
+            SynthesisFlowView(
+                mode: .proposeCategory(
+                    sampleEntries: cluster.entryIds.compactMap { store.entry(id: $0)?.text })
+            ) { categoryId in
+                if let index = clusters.firstIndex(where: { $0.id == cluster.id }) {
+                    clusters[index].createdCategoryId = categoryId
+                }
+            }
+        }
+        .sheet(isPresented: $showPaywall) {
+            PaywallView()
+        }
+    }
+
+    private var synthesisAvailable: Bool {
+        _ = synthesisEndpointOverride
+        _ = synthesisMockEnabled
+        return SynthesisConfiguration.isAvailable()
     }
 
     @ViewBuilder
@@ -80,12 +112,15 @@ struct MakeSenseView: View {
 
             if !clusters.isEmpty {
                 Section("New skills detected") {
-                    // Amendment A2: cluster-created skills have no milestone
-                    // ladder until Phase D's editor — say so up front.
-                    Text("New skills tally XP from your log right away. Their milestone ladders arrive with the milestone editor.")
+                    Text("New skills tally XP from your log right away. Author their milestone ladders in the editor — or let Pro synthesis draft them.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    if modelAvailable {
+                    // Clusters come from on-device embeddings — no LLM
+                    // involved. Rows show when the local model can name them
+                    // OR when cloud synthesis could turn them into skills
+                    // (design §3: the Pro path must not depend on the local
+                    // model).
+                    if modelAvailable || synthesisAvailable {
                         ForEach(clusters) { cluster in
                             clusterRow(cluster)
                         }
@@ -166,12 +201,34 @@ struct MakeSenseView: View {
                 Label("On board", systemImage: "checkmark")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
-            } else if cluster.name != nil {
-                Button("Create skill") {
-                    create(from: cluster)
+            } else {
+                VStack(alignment: .trailing, spacing: 6) {
+                    if cluster.name != nil {
+                        Button("Create skill") {
+                            create(from: cluster)
+                        }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.borderedProminent)
+                    }
+                    // Pro path (design §3): the cluster's entries become
+                    // sampleEntries; the model proposes a category + seed
+                    // atoms. Works even when the local namer couldn't name
+                    // the cluster. Hidden entirely when unconfigured.
+                    if synthesisAvailable {
+                        Button {
+                            if subscriptions.isPro {
+                                synthesisCluster = cluster
+                            } else {
+                                showPaywall = true
+                            }
+                        } label: {
+                            Label("Propose with AI (Pro)", systemImage: "sparkles")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.purple)
+                    }
                 }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.borderedProminent)
             }
         }
     }
@@ -230,8 +287,13 @@ struct MakeSenseView: View {
     }
 }
 
+#if DEBUG
 #Preview {
-    MakeSenseView(lens: .all)
-        .environment(AppStore())
+    let store = AppStore()
+    return MakeSenseView(lens: .all)
+        .environment(store)
         .environment(ModelManager())
+        .environment(SubscriptionManager(
+            backend: StubEntitlementBackend(), store: store))
 }
+#endif

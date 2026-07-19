@@ -101,6 +101,7 @@ private struct EdgeShape: Shape {
 /// everything comes from `store.tree(for:)` and `GeneratedTree`'s own helpers.
 struct SkillGraphView: View {
     @Environment(AppStore.self) private var store
+    @Environment(SubscriptionManager.self) private var subscriptions
     let category: CategoryDescriptor
     /// Which facts drive this tree's frontier relevance (spec §5). Board
     /// cards always pass `.all`; a preview opened from a tag-lensed Emerging
@@ -119,6 +120,14 @@ struct SkillGraphView: View {
     @State private var showChecklist = false
     /// One-shot post-materialize offer: "Claim what you've already done."
     @State private var offerChecklist = false
+    @State private var showSynthesis = false
+    @State private var showPaywall = false
+    /// Read (not written) so the toolbar re-evaluates when the DEBUG
+    /// synthesis card flips these; release builds only see the Info.plist key.
+    @AppStorage(SynthesisConfiguration.endpointOverrideKey)
+    private var synthesisEndpointOverride = ""
+    @AppStorage(SynthesisConfiguration.mockEnabledKey)
+    private var synthesisMockEnabled = false
 
     init(category: CategoryDescriptor, previewMode: Bool = false, lens: Lens = .all) {
         self.category = category
@@ -127,6 +136,14 @@ struct SkillGraphView: View {
     }
 
     private var tree: GeneratedTree? { store.tree(for: category.id, lens: lens) }
+
+    /// Reading the @AppStorage mirrors registers them as dependencies, so
+    /// the menu updates live when the DEBUG card changes the configuration.
+    private var synthesisAvailable: Bool {
+        _ = synthesisEndpointOverride
+        _ = synthesisMockEnabled
+        return SynthesisConfiguration.isAvailable()
+    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -173,6 +190,21 @@ struct SkillGraphView: View {
                         } label: {
                             Label("Already done some of these?", systemImage: "checklist")
                         }
+                        // Pro entry point (design §3): visible to everyone
+                        // whenever the feature is configured — free users get
+                        // the paywall, and when nothing could run the item
+                        // doesn't exist at all (no dead-end buttons).
+                        if synthesisAvailable {
+                            Button {
+                                if subscriptions.isPro {
+                                    showSynthesis = true
+                                } else {
+                                    showPaywall = true
+                                }
+                            } label: {
+                                Label("Generate milestones with AI (Pro)", systemImage: "sparkles")
+                            }
+                        }
                     } label: {
                         Label("More", systemImage: "ellipsis.circle")
                     }
@@ -186,6 +218,12 @@ struct SkillGraphView: View {
         }
         .sheet(isPresented: $showChecklist) {
             PriorExperienceChecklistView(category: category, lens: lens)
+        }
+        .sheet(isPresented: $showSynthesis) {
+            SynthesisFlowView(mode: .milestones(category: category, lens: lens))
+        }
+        .sheet(isPresented: $showPaywall) {
+            PaywallView()
         }
         .overlay {
             if justMaterialized {
@@ -583,6 +621,7 @@ private struct GraphNodeButton: View {
 
 // MARK: - Previews
 
+#if DEBUG
 #Preview("Materialized category") {
     let store = AppStore(fileURL: FileManager.default.temporaryDirectory
         .appendingPathComponent("preview-skillgraph-\(UUID().uuidString).json"))
@@ -592,6 +631,8 @@ private struct GraphNodeButton: View {
                 SkillGraphView(category: category)
             }
             .environment(store)
+            .environment(SubscriptionManager(
+                backend: StubEntitlementBackend(), store: store))
         }
     }
 }
@@ -605,6 +646,9 @@ private struct GraphNodeButton: View {
                 SkillGraphView(category: category, previewMode: true)
             }
             .environment(store)
+            .environment(SubscriptionManager(
+                backend: StubEntitlementBackend(), store: store))
         }
     }
 }
+#endif
