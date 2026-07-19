@@ -36,6 +36,9 @@ struct OnboardingView: View {
     // no dematerialize UI).
     @State private var emergingSnapshot: [(category: CategoryDescriptor, xp: Int, entryCount: Int)] = []
     @State private var pickedIds: Set<String> = []
+    /// Category whose prior-experience checklist is being offered (once per
+    /// pick, skippable — spec §6).
+    @State private var checklistCategory: CategoryDescriptor?
 
     /// `initialStep` only exists to seed previews at step 2 or 3 without
     /// re-typing the flow; production call sites always use the default.
@@ -80,6 +83,11 @@ struct OnboardingView: View {
         .background(Color(.systemGroupedBackground))
         .overlay(alignment: .top) { logToast }
         .sensoryFeedback(.success, trigger: lastLogGain) { _, new in new != nil }
+        // Once per pick, right after materializing it (spec §6): "already
+        // done any of these?" — dismissing is skipping, nothing else asks.
+        .sheet(item: $checklistCategory) { category in
+            PriorExperienceChecklistView(category: category)
+        }
     }
 
     /// Purely decorative three-dot progress echo of the old page-control feel
@@ -279,6 +287,7 @@ struct OnboardingView: View {
         guard !pickedIds.contains(category.id) else { return }
         store.materialize(category: category)
         pickedIds.insert(category.id)
+        checklistCategory = category
     }
 }
 

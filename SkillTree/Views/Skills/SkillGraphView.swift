@@ -116,6 +116,9 @@ struct SkillGraphView: View {
     @State private var selectedNode: TreeNode?
     @State private var justMaterialized = false
     @State private var showAtomEditor = false
+    @State private var showChecklist = false
+    /// One-shot post-materialize offer: "Claim what you've already done."
+    @State private var offerChecklist = false
 
     init(category: CategoryDescriptor, previewMode: Bool = false, lens: Lens = .all) {
         self.category = category
@@ -152,15 +155,26 @@ struct SkillGraphView: View {
         .safeAreaInset(edge: .bottom) {
             if previewMode, tree != nil {
                 materializeButton
+            } else if offerChecklist {
+                checklistOfferBar
             }
         }
         .toolbar {
             if !previewMode {
                 ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        showAtomEditor = true
+                    Menu {
+                        Button {
+                            showAtomEditor = true
+                        } label: {
+                            Label("Edit milestones", systemImage: "slider.horizontal.3")
+                        }
+                        Button {
+                            showChecklist = true
+                        } label: {
+                            Label("Already done some of these?", systemImage: "checklist")
+                        }
                     } label: {
-                        Label("Edit milestones", systemImage: "slider.horizontal.3")
+                        Label("More", systemImage: "ellipsis.circle")
                     }
                 }
             }
@@ -169,6 +183,9 @@ struct SkillGraphView: View {
             NavigationStack {
                 AtomEditorView(category: category)
             }
+        }
+        .sheet(isPresented: $showChecklist) {
+            PriorExperienceChecklistView(category: category, lens: lens)
         }
         .overlay {
             if justMaterialized {
@@ -217,11 +234,41 @@ struct SkillGraphView: View {
         .background(.bar)
     }
 
+    /// Post-materialize celebration follow-up (design §4 entry point a):
+    /// offer the prior-experience checklist right where the Materialize
+    /// button just was. Dismissible; also cleared by opening the checklist.
+    private var checklistOfferBar: some View {
+        HStack(spacing: 12) {
+            Button {
+                offerChecklist = false
+                showChecklist = true
+            } label: {
+                Label("Claim what you've already done", systemImage: "checklist")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(category.color)
+            Button {
+                withAnimation(Theme.gentleSpring) { offerChecklist = false }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityLabel("Dismiss")
+        }
+        .padding()
+        .background(.bar)
+    }
+
     private func materialize() {
         store.materialize(category: category)
         withAnimation(Theme.rewardSpring) {
             previewMode = false
             justMaterialized = true
+            offerChecklist = true
         }
         Task {
             try? await Task.sleep(for: .seconds(1.6))
