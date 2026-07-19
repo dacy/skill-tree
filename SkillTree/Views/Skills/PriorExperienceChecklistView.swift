@@ -168,6 +168,7 @@ struct PriorExperienceChecklistView: View {
             }
             .buttonStyle(.plain)
             .disabled(alreadyClaimed)
+            .accessibilityElement(children: .combine)
 
             if !alreadyClaimed, checkedIds.contains(atom.id) {
                 TextField(
@@ -187,7 +188,6 @@ struct PriorExperienceChecklistView: View {
                 )
             }
         }
-        .accessibilityElement(children: .combine)
     }
 
     private var commitButton: some View {
