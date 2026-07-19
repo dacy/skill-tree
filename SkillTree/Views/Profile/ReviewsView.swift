@@ -115,6 +115,11 @@ struct ReviewsView: View {
         }
         .onAppear { regenerateShareCard() }
         .onChange(of: shareSignature) { _, _ in regenerateShareCard() }
+        .onChange(of: mode) { _, _ in clearNarrative() }
+        .onChange(of: periodChoice) { _, _ in clearNarrative() }
+        .onChange(of: lensTag) { _, _ in clearNarrative() }
+        .onChange(of: customStart) { _, _ in clearNarrative() }
+        .onChange(of: customEnd) { _, _ in clearNarrative() }
     }
 
     // MARK: - Lens row
@@ -418,6 +423,11 @@ struct ReviewsView: View {
             if let summary { narrative = summary }
             isDrafting = false
         }
+    }
+
+    private func clearNarrative() {
+        narrative = nil
+        isDrafting = false
     }
 
     // MARK: - Share card
