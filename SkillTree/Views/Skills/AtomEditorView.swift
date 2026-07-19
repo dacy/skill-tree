@@ -154,13 +154,8 @@ struct AtomFormView: View {
     @State private var saveFailed = false
 
     /// GAMIFICATION §1.3 Dreyfus rubric, shown inline under the tier picker.
-    static let tierRubric = [
-        "Follow a recipe end-to-end; first contact with real materials.",
-        "Recognize recurring situations; complete small unaided tasks.",
-        "Plan and execute a multi-step project; troubleshoot deliberately.",
-        "Fluent performance; teach others; handle novel situations.",
-        "Recognized capability; original contribution; intuition over rules.",
-    ]
+    /// Shared with synthesis requests (spec §3) via TierRubric.
+    static let tierRubric = TierRubric.descriptions
 
     init(category: CategoryDescriptor, existing: UserAtom?) {
         self.category = category
