@@ -135,6 +135,12 @@ struct SynthesisFlowView: View {
 
     private func run() async {
         phase = .running
+        // Entry points gate on isPro, but entitlement can lapse while the
+        // sheet is open (Transaction.updates push) — never send without it.
+        guard subscriptions.isPro else {
+            phase = .failed("Your SkillTree Pro subscription is no longer active.")
+            return
+        }
         guard let client = SynthesisConfiguration.makeClient(
             authToken: { subscriptions.transactionJWS }) else {
             // Entry points hide when unconfigured; this is belt-and-braces.
