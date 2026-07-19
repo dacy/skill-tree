@@ -14,9 +14,10 @@ struct ReviewCardData {
         let name: String
         let sfSymbol: String
         let color: Color
-        /// Right-aligned figure ("Lv 4", "+120 XP").
+        /// Right-aligned figure ("Lv 4", "+1 level"). Never raw XP
+        /// (GAMIFICATION §7/§9.8) — see ReviewCardView's statsRow comment.
         let value: String
-        /// Small print under the name ("Adept · 3 claims", "+1 level").
+        /// Small print under the name ("Adept · 3 claims", "now Lv 7").
         let detail: String
     }
 
@@ -74,6 +75,11 @@ struct ReviewCardView: View {
         }
     }
 
+    // Deliberately no raw XP here: a share card is capability proof, and
+    // levels/ranks/claims with evidence are what outsiders can believe
+    // (GAMIFICATION §7/§9.8). Callers assemble `data` from counts, levels,
+    // and ranks only — see ReviewsView.reviewCardData — never from XP
+    // totals. Mirrors ShareCardView's statsRow comment.
     private var statsRow: some View {
         HStack(spacing: 18) {
             ForEach(Array(data.stats.enumerated()), id: \.offset) { _, stat in
@@ -134,17 +140,17 @@ struct ReviewCardView: View {
         title: "This month",
         subtitle: "Jun 1 – Jun 30 · #work",
         stats: [
-            .init(value: "+840", label: "XP gained"),
+            .init(value: "+2", label: "levels gained"),
             .init(value: "3", label: "milestones"),
             .init(value: "21", label: "entries"),
         ],
         lines: [
             .init(name: "AI Engineering", sfSymbol: "cpu", color: .indigo,
-                  value: "+420 XP", detail: "+1 level · now Lv 12"),
+                  value: "+1 level", detail: "now Lv 12"),
             .init(name: "Public Speaking", sfSymbol: "person.wave.2", color: .orange,
-                  value: "+260 XP", detail: "now Lv 7"),
+                  value: "Lv 7", detail: "2 claims"),
             .init(name: "Music", sfSymbol: "music.note", color: .pink,
-                  value: "+160 XP", detail: "newly emerged"),
+                  value: "Lv 3", detail: "leveling up"),
         ],
         primaryColor: .indigo
     ))

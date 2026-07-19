@@ -447,6 +447,10 @@ struct ReviewsView: View {
         }
     }
 
+    // The rendered share card (unlike the in-app digest above) deliberately
+    // carries no raw XP figures — GAMIFICATION §7/§9.8: a share card is
+    // capability proof, and levels/ranks/claims are what outsiders can
+    // believe. See ShareCardView's matching statsRow comment.
     private var reviewCardData: ReviewCardData {
         switch mode {
         case .report:
@@ -463,13 +467,15 @@ struct ReviewsView: View {
                     value: "Lv \(row.level)",
                     detail: "\(row.rankName) · \(row.claimCount) \(row.claimCount == 1 ? "claim" : "claims")")
             }
+            let topRow = rows.first
             return ReviewCardData(
                 title: "Skill report",
                 subtitle: lensTag.map { "#\($0)" } ?? "All of it",
                 stats: [
                     .init(value: "\(rows.count)", label: "skills"),
                     .init(value: "\(rows.reduce(0) { $0 + $1.claimCount })", label: "claims"),
-                    .init(value: rows.reduce(0) { $0 + $1.xp }.compactXP, label: "XP"),
+                    .init(value: topRow.map { "Lv \($0.level)" } ?? "—",
+                          label: topRow?.rankName ?? "top rank"),
                 ],
                 lines: Array(top),
                 primaryColor: top.first?.color ?? .indigo)
@@ -477,21 +483,32 @@ struct ReviewsView: View {
             let digest = currentDigest
             let top = digest.deltas.prefix(3).map { delta -> ReviewCardData.Line in
                 let category = store.effectiveCategories.first { $0.id == delta.categoryId }
-                let levelBit = delta.levelsGained > 0
-                    ? "+\(delta.levelsGained) \(delta.levelsGained == 1 ? "level" : "levels") · "
-                    : ""
+                let claimCount = digest.claims.lazy
+                    .filter { $0.categoryId == delta.categoryId }.count
+                let value: String
+                let detail: String
+                if delta.levelsGained > 0 {
+                    value = "+\(delta.levelsGained) \(delta.levelsGained == 1 ? "level" : "levels")"
+                    detail = "now Lv \(delta.levelNow)"
+                } else if claimCount > 0 {
+                    value = "Lv \(delta.levelNow)"
+                    detail = "\(claimCount) \(claimCount == 1 ? "claim" : "claims")"
+                } else {
+                    value = "Lv \(delta.levelNow)"
+                    detail = "leveling up"
+                }
                 return ReviewCardData.Line(
                     name: category?.name ?? delta.categoryId,
                     sfSymbol: category?.sfSymbol ?? "sparkles",
                     color: category?.color ?? .indigo,
-                    value: "+\(delta.xpGained) XP",
-                    detail: "\(levelBit)now Lv \(delta.levelNow)")
+                    value: value,
+                    detail: detail)
             }
             return ReviewCardData(
                 title: periodLabel,
                 subtitle: lensTag.map { "#\($0)" } ?? "Everything logged",
                 stats: [
-                    .init(value: "+\(digest.deltas.reduce(0) { $0 + $1.xpGained })", label: "XP gained"),
+                    .init(value: "+\(digest.deltas.reduce(0) { $0 + $1.levelsGained })", label: "levels gained"),
                     .init(value: "\(digest.claims.count)", label: "milestones"),
                     .init(value: "\(digest.entries.count)", label: "entries"),
                 ],
