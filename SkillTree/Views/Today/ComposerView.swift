@@ -276,6 +276,7 @@ private struct CategoryPreviewChip: View {
         .environment(ModelManager())
 }
 
+#if DEBUG
 #Preview("Refined on-device (mock LLM)") {
     let manager = ModelManager()
     manager.injectRuntime(LLMRuntime(
@@ -289,3 +290,4 @@ private struct CategoryPreviewChip: View {
         .environment(AppStore())
         .environment(manager)
 }
+#endif
