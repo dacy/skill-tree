@@ -10,7 +10,7 @@
 
 **Architecture:** Engine-first, then views (the Phase A–C pattern). A new pure `ReviewEngine` computes report rows and period digests over facts through the existing `Lens`; the store gains `updateUserAtom`/`removeUserAtom` and lens-tagged claims; SwiftUI surfaces (create-skill form, atom editor, checklist sheet, Reviews screens, board refactor) sit on top. No new persistence formats — facts stay in `UserData`, projections stay computed.
 
-**Tech Stack:** SwiftUI, Swift Testing (`@Suite`/`@Test`/`#expect`), event-sourced AppStore, ImageRenderer/ShareLink for cards, optional FoundationModels LLM via existing `LLMRuntime`/`ModelManager`.
+**Tech Stack:** SwiftUI, Swift Testing (`@Suite`/`@Test`/`#expect`), event-sourced AppStore, ImageRenderer/ShareLink for cards, optional on-device llama.cpp LLM (LocalLLMClient) via existing `LLMRuntime`/`ModelManager`.
 
 ## Global Constraints
 
@@ -1476,12 +1476,17 @@ In `SkillTree/Views/Skills/SkillGridView.swift`:
                             .padding(.top, 4)
 ```
 
-**(e)** Present the sheet — add alongside the existing `.sheet(isPresented: $showMakeSense)` modifier (on the ScrollView chain, after the confirmation dialog):
+**(e)** Present the sheet — add alongside the existing `.sheet(isPresented: $showMakeSense)` modifier (on the ScrollView chain, after the confirmation dialog). The navigation push happens in `onDismiss`, NOT inside the sheet callback — appending to `path` while the sheet is still animating away is an intermittently flaky SwiftUI pattern (the push can be dropped). Also add `@State private var pendingCreatedCategoryId: String?` next to the `showCreateSkill` state added in (a):
 
 ```swift
-            .sheet(isPresented: $showCreateSkill) {
+            .sheet(isPresented: $showCreateSkill, onDismiss: {
+                if let id = pendingCreatedCategoryId {
+                    pendingCreatedCategoryId = nil
+                    path.append(SkillDestination(categoryId: id, lens: .all))
+                }
+            }) {
                 CreateSkillView { newCategoryId in
-                    path.append(SkillDestination(categoryId: newCategoryId, lens: .all))
+                    pendingCreatedCategoryId = newCategoryId
                 }
             }
 ```
@@ -2848,7 +2853,7 @@ In `SkillTree/Views/Skills/ClaimDetailView.swift`:
             : store.claim(atom: atom, categoryId: category.id, evidence: trimmed, tags: tags)
 ```
 
-**(e)** In `SkillTree/Views/Skills/SkillGraphView.swift`, pass the lens through the node sheet:
+**(e)** In `SkillTree/Views/Skills/SkillGraphView.swift`, pass the lens through the node sheet — edit ONLY the `ClaimDetailView(...)` initializer arguments; **keep the existing `.presentationDetents([.medium, .large])` modifier on the NavigationStack** (it is part of the sheet at HEAD and must survive this edit):
 
 ```swift
                 NavigationStack {
@@ -2856,6 +2861,7 @@ In `SkillTree/Views/Skills/ClaimDetailView.swift`:
                         category: category, node: node, tree: tree,
                         previewMode: previewMode, lens: lens)
                 }
+                .presentationDetents([.medium, .large])
 ```
 
 (`MilestoneSuggestionsView`'s call site keeps the default `.all` — no change.)
@@ -3984,7 +3990,7 @@ Seven targeted edits in `SkillTree/Views/Profile/ProfileView.swift` (all verifie
 ```
 
 2. `shareSignature`: replace `store.data.completions.count` with `store.data.claims.count`.
-3. `characterCard`: replace both `store.primaryDomain?.gradient` → `store.primaryCategory?.gradient` and both `store.primaryDomain?.color` → `store.primaryCategory?.color`.
+3. `characterCard`: replace the one `store.primaryDomain?.gradient` occurrence → `store.primaryCategory?.gradient` and the two `store.primaryDomain?.color` occurrences → `store.primaryCategory?.color`. (The `classLine` usage near the share-card data is handled separately in edit 7.)
 4. `statsRow`: `StatTile(value: "\(store.data.claims.count)", label: "Milestones", …)`.
 5. `topSkills`: `let ranked = store.rankedCategories.prefix(6)`; inside the ForEach use `id: \.category.id` and `item.category.sfSymbol` / `item.category.color` / `item.category.name` / `store.level(for: item.category.id)` / `item.category.gradient` (mechanical `item.domain` → `item.category` rename).
 6. `badgeWall`: replace the whole property with:
@@ -4172,7 +4178,7 @@ In `SkillTree/Engine/EntryClusterer.swift`:
 - [ ] **Step 7: Verify green (targeted + clusterer/profile neighbors)**
 
 Run: `xcodebuild test -project SkillTree.xcodeproj -scheme SkillTree -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -skipMacroValidation -only-testing:SkillTreeTests/AppStoreAuthoringTests -only-testing:SkillTreeTests/AppStoreV2Tests -only-testing:SkillTreeTests/EntryClustererTests -only-testing:SkillTreeTests/SmokeTests`
-Expected: PASS. Also confirm zero remaining references: `grep -rn "rankedDomains\|primaryDomain\|isCompleted(\|data.completions\|MilestoneCompletion" SkillTree/` returns only the CompatBridge history comment.
+Expected: PASS. Also confirm zero remaining references: `grep -rn "rankedDomains\|primaryDomain\|isCompleted(\|data.completions\|MilestoneCompletion" SkillTree/` returns only the CompatBridge history comment **plus Migration.swift's `LegacyV1.MilestoneCompletion` nested type (correct V1-migration code — do NOT touch Migration.swift)**.
 
 - [ ] **Step 8: Commit**
 
