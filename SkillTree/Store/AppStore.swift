@@ -631,6 +631,17 @@ final class AppStore {
         save()
     }
 
+    /// Write-through cache of the last-known StoreKit entitlement (spec §1
+    /// fact 6), written by SubscriptionManager on every refresh so Pro gating
+    /// renders correctly offline before StoreKit answers. A cache of external
+    /// truth, never a fact: XP, ranks, and every projection ignore it (the
+    /// no-pay-for-progress pin in SubscriptionManagerTests).
+    func setEntitlementCache(_ entitlement: Entitlement) {
+        guard data.profile.proEntitlementCache != entitlement else { return }
+        data.profile.proEntitlementCache = entitlement
+        save()
+    }
+
     func finishOnboarding(name: String, focusDomainIds: [String]) {
         data.profile.name = name
         data.profile.focusDomainIds = focusDomainIds

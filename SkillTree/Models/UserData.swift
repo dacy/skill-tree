@@ -194,6 +194,13 @@ struct UserProfile: Codable, Hashable {
     /// is downloaded and memory allows). Defaults on; decodeIfPresent keeps
     /// user data written before this field existed loading cleanly.
     var useLLMInterpreter: Bool
+    /// Last-known StoreKit entitlement (spec §1 fact 6: "subscription state
+    /// cache"), so Pro gating renders correctly offline before StoreKit
+    /// answers. A cache of external truth, never a fact the app derives
+    /// anything else from: StoreKit overwrites it on every refresh, and XP,
+    /// ranks, and projections ignore it entirely. Defaults `.free`;
+    /// decodeIfPresent keeps pre-Phase-E files loading cleanly.
+    var proEntitlementCache: Entitlement
 
     static let new = UserProfile(name: "", focusDomainIds: [], onboarded: false, joinedAt: .now)
 
@@ -202,17 +209,19 @@ struct UserProfile: Codable, Hashable {
         focusDomainIds: [String],
         onboarded: Bool,
         joinedAt: Date,
-        useLLMInterpreter: Bool = true
+        useLLMInterpreter: Bool = true,
+        proEntitlementCache: Entitlement = .free
     ) {
         self.name = name
         self.focusDomainIds = focusDomainIds
         self.onboarded = onboarded
         self.joinedAt = joinedAt
         self.useLLMInterpreter = useLLMInterpreter
+        self.proEntitlementCache = proEntitlementCache
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, focusDomainIds, onboarded, joinedAt, useLLMInterpreter
+        case name, focusDomainIds, onboarded, joinedAt, useLLMInterpreter, proEntitlementCache
     }
 
     init(from decoder: Decoder) throws {
@@ -222,6 +231,7 @@ struct UserProfile: Codable, Hashable {
         onboarded = try container.decode(Bool.self, forKey: .onboarded)
         joinedAt = try container.decode(Date.self, forKey: .joinedAt)
         useLLMInterpreter = try container.decodeIfPresent(Bool.self, forKey: .useLLMInterpreter) ?? true
+        proEntitlementCache = try container.decodeIfPresent(Entitlement.self, forKey: .proEntitlementCache) ?? .free
     }
 }
 
