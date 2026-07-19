@@ -718,6 +718,11 @@ In `SkillTree/SkillTreeApp.swift`, add the manager to the app's state — replac
 Run: `xcodebuild test -project SkillTree.xcodeproj -scheme SkillTree -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -skipMacroValidation -only-testing:SkillTreeTests/SubscriptionManagerTests -only-testing:SkillTreeTests/UserProfileCodingTests`
 Expected: PASS — 12 tests (9 new + the 3 existing profile-coding tests proving the Codable change is backward-compatible). Verified in dry-run: 12/12.
 
+Then, because this task changes `UserProfile`'s Codable (a cross-cutting model change), run the FULL suite:
+
+`xcodebuild test -project SkillTree.xcodeproj -scheme SkillTree -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -skipMacroValidation`
+Expected: everything passes (250 tests / 39 suites at this point: the 241/38 baseline + this task's 9-test suite). The other tasks keep their targeted gates; Task 9 is the only other full-suite gate.
+
 - [ ] **Step 9: Commit**
 
 ```bash
@@ -2458,9 +2463,7 @@ struct SynthesisFlowView: View {
             VStack(alignment: .leading, spacing: 8) {
                 bullet("\(summary.entries) recent log \(summary.entries == 1 ? "entry" : "entries")\(lensNote)")
                 bullet("\(summary.claims) claim \(summary.claims == 1 ? "snapshot" : "snapshots") (title, evidence, tier)")
-                bullet(summary.existingAtoms == 0
-                    ? "The skill's name and description"
-                    : "The skill's name, description, and its \(summary.existingAtoms) existing milestones")
+                bullet(identityBullet(existingAtoms: summary.existingAtoms))
             }
             Text("That's everything. This one request goes to the synthesis service so the model can suggest milestones; nothing else leaves your device, and nothing is sent again without asking.")
                 .font(.footnote)
@@ -2478,6 +2481,20 @@ struct SynthesisFlowView: View {
             .tint(accentColor)
         }
         .padding()
+    }
+
+    /// Spec §3: the confirm states exactly what's sent. The cluster path
+    /// sends an EMPTY category stub — say so instead of implying an identity
+    /// leaves the device.
+    private func identityBullet(existingAtoms: Int) -> String {
+        switch mode {
+        case .milestones:
+            return existingAtoms == 0
+                ? "The skill's name and description"
+                : "The skill's name, description, and its \(existingAtoms) existing milestones"
+        case .proposeCategory:
+            return "No skill identity — the model proposes one"
+        }
     }
 
     private func bullet(_ text: String) -> some View {
@@ -3066,6 +3083,8 @@ struct SkillGraphView: View {
                 backend: StubEntitlementBackend(), store: store))
 ```
 
+and wrap BOTH preview blocks in one `#if DEBUG` … `#endif` (put `#if DEBUG` right after the `// MARK: - Previews` line and `#endif` at end of file): `StubEntitlementBackend` is whole-file `#if DEBUG`, and `#Preview` bodies still compile in Release — without the guard, archiving breaks. (Task 6's new files already follow this pattern.)
+
 - [ ] **Step 3: MakeSenseView — environment, state, sheets**
 
 **(a)** Add the subscription environment under `modelManager`:
@@ -3117,7 +3136,30 @@ struct SkillGraphView: View {
     }
 ```
 
-- [ ] **Step 4: MakeSenseView — the cluster row's Pro button**
+- [ ] **Step 4: MakeSenseView — clusters must not hide behind the local model**
+
+Cluster rows currently render only inside `if modelAvailable { … }` — but clusters come from on-device embeddings (no LLM involved), and cloud synthesis exists precisely so the Pro path never depends on the local model (design §3 makes the cluster row an unconditional subscriber entry point). In `resultList`, replace the "New skills detected" section's intro text + gate (everything from the `// Amendment A2` comment through `if modelAvailable {`) with:
+
+```swift
+                Section("New skills detected") {
+                    Text("New skills tally XP from your log right away. Author their milestone ladders in the editor — or let Pro synthesis draft them.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    // Clusters come from on-device embeddings — no LLM
+                    // involved. Rows show when the local model can name them
+                    // OR when cloud synthesis could turn them into skills
+                    // (design §3: the Pro path must not depend on the local
+                    // model).
+                    if modelAvailable || synthesisAvailable {
+                        ForEach(clusters) { cluster in
+                            clusterRow(cluster)
+                        }
+                    } else {
+```
+
+(the `else` branch's download-the-model copy and the section's closing braces stay exactly as they were — with the new gate that copy is only ever shown when neither path exists, where it is still the right advice). This also retires the stale Phase-B "ladders arrive with the milestone editor" line. A Pro subscriber without the local model now sees unnamed cluster rows ("N related entries (couldn't name them)") with the Propose button — synthesis names them instead.
+
+- [ ] **Step 5: MakeSenseView — the cluster row's Pro button**
 
 In `clusterRow(_:)`, replace the trailing `if let createdId … else if cluster.name != nil { … }` block (through its closing braces) with:
 
@@ -3159,9 +3201,10 @@ In `clusterRow(_:)`, replace the trailing `if let createdId … else if cluster.
     }
 ```
 
-And replace the `#Preview` block at the bottom with:
+And replace the `#Preview` block at the bottom with (the `#if DEBUG` guard matters — `StubEntitlementBackend` doesn't exist in Release builds):
 
 ```swift
+#if DEBUG
 #Preview {
     let store = AppStore()
     return MakeSenseView(lens: .all)
@@ -3170,14 +3213,15 @@ And replace the `#Preview` block at the bottom with:
         .environment(SubscriptionManager(
             backend: StubEntitlementBackend(), store: store))
 }
+#endif
 ```
 
-- [ ] **Step 5: Verify green**
+- [ ] **Step 6: Verify green**
 
 Run: `xcodebuild test -project SkillTree.xcodeproj -scheme SkillTree -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -skipMacroValidation -only-testing:SkillTreeTests/SmokeTests -only-testing:SkillTreeTests/SubscriptionManagerTests`
-Expected: PASS (verified in dry-run: 10 tests / 2 suites, whole app target compiled with both entry points wired).
+Expected: PASS (verified in dry-run: 10 tests / 2 suites, whole app target compiled with both entry points, the model-independent cluster gate, and the DEBUG-guarded previews in place).
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add SkillTree/Views/Skills/SkillGraphView.swift SkillTree/Views/Skills/MakeSenseView.swift
@@ -3469,6 +3513,7 @@ What unit tests can't see. StoreKit flows need the app RUN from Xcode with the s
 - [ ] With mock ON + Pro: graph menu action → privacy confirm states counts (entries/claims/existing milestones) → Send & generate → ~1.2 s spinner → review sheet: 6 atoms grouped Novice→Proficient, capstone badges, **"1 suggestion didn't meet the bar" notice** (the fixture's planted invalid atom).
 - [ ] Toggle two atoms off → "Add 4 milestones" → tree regenerates with the new nodes (fresh `user-…` ids); rejected ones nowhere; no claims created; XP unchanged until the user actually claims.
 - [ ] Journal → Make-sense with unmatched-cluster entries (e.g. several sourdough/kombucha logs): cluster row shows "Propose with AI (Pro)" → flow returns the fixture's category proposal (Fermentation) + atoms reviewed together → accept → category on the board (materialized), seed atoms in its tree; the cluster row flips to "On board".
+- [ ] With the on-device model NOT downloaded (or toggled off) but synthesis configured: Make-sense still shows unmatched cluster rows — unnamed ("N related entries (couldn't name them)") with the "Propose with AI (Pro)" button; the proposal flow names them via the cloud instead. The download-the-model hint only appears when neither path exists.
 - [ ] Turn mock OFF with no endpoint: both entry points disappear entirely (no dead-end button, no paywall path).
 - [ ] Set a bogus endpoint override (`http://localhost:9`) with mock OFF: the flow's failure state shows a readable error and "Try again"; nothing was saved.
 - [ ] VoiceOver: review rows read as single combined elements (toggle + title + XP).
