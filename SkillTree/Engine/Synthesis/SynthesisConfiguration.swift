@@ -43,12 +43,22 @@ enum SynthesisConfiguration {
     }
 
     /// A ready client for the current configuration, or nil when synthesis
-    /// can't run.
+    /// can't run. When the DEBUG mock is enabled, the *production* client is
+    /// returned with the fixture transport plugged in — mock runs exercise
+    /// the same encode → transport → decode pipeline (design §4).
     static func makeClient(
         authToken: @escaping () -> String?,
         info: [String: Any]? = Bundle.main.infoDictionary,
         defaults: UserDefaults = .standard
     ) -> SynthesisClient? {
+        #if DEBUG
+        if isMockEnabled(defaults: defaults) {
+            return SynthesisClient(
+                endpoint: endpoint(info: info, defaults: defaults) ?? MockSynthesisBackend.mockEndpoint,
+                authToken: authToken,
+                transport: MockSynthesisBackend.transport())
+        }
+        #endif
         guard let endpoint = endpoint(info: info, defaults: defaults) else { return nil }
         return SynthesisClient(endpoint: endpoint, authToken: authToken)
     }

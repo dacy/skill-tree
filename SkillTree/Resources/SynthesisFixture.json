@@ -1,0 +1,79 @@
+{
+  "atoms": [
+    {
+      "id": "mock-t1-toolkit",
+      "title": "Assemble a starter toolkit",
+      "detail": "Gather and organize the essential tools or materials for this skill.",
+      "evidencePrompt": "A photo or list of your kit",
+      "tier": 1,
+      "capstoneEligible": false,
+      "xp": 15,
+      "suggestKeywords": ["tools", "setup"]
+    },
+    {
+      "id": "mock-t1-first-project",
+      "title": "Complete a guided first project",
+      "detail": "Follow a tutorial or recipe end-to-end, start to finish.",
+      "evidencePrompt": "A link or photo of the finished result",
+      "tier": 1,
+      "capstoneEligible": true,
+      "xp": 25,
+      "suggestKeywords": ["first project", "tutorial"]
+    },
+    {
+      "id": "mock-t2-unaided",
+      "title": "Repeat a project without instructions",
+      "detail": "Do a familiar small task with no guide open.",
+      "evidencePrompt": "What did you make, and what surprised you?",
+      "tier": 2,
+      "capstoneEligible": false,
+      "xp": 25,
+      "suggestKeywords": ["practice", "unaided"]
+    },
+    {
+      "id": "mock-t2-explain",
+      "title": "Explain a core technique to someone else",
+      "detail": "Teach one technique to a friend, or write it up plainly.",
+      "evidencePrompt": "Notes or a link to the write-up",
+      "tier": 2,
+      "capstoneEligible": true,
+      "xp": 30,
+      "suggestKeywords": ["teaching", "write-up"]
+    },
+    {
+      "id": "mock-t3-multistep",
+      "title": "Plan and finish a multi-step project",
+      "detail": "Scope, plan, and execute something that takes several sessions.",
+      "evidencePrompt": "The plan plus the finished artifact",
+      "tier": 3,
+      "capstoneEligible": true,
+      "xp": 40,
+      "suggestKeywords": ["project", "planning"]
+    },
+    {
+      "id": "mock-t4-novel",
+      "title": "Handle a novel situation fluently",
+      "detail": "Solve a problem you have never seen before, without a recipe.",
+      "evidencePrompt": "What was novel, and how you handled it",
+      "tier": 4,
+      "capstoneEligible": true,
+      "xp": 45,
+      "suggestKeywords": ["troubleshooting", "novel"]
+    },
+    {
+      "id": "mock-invalid-on-purpose",
+      "title": "Too-generous milestone (dropped by the validator on purpose)",
+      "detail": "This atom's XP is outside the 10-50 band, so dev runs always exercise the visible drop count in the review sheet.",
+      "evidencePrompt": "n/a",
+      "tier": 3,
+      "capstoneEligible": false,
+      "xp": 500,
+      "suggestKeywords": []
+    }
+  ],
+  "category": {
+    "name": "Fermentation",
+    "description": "Making fermented foods and drinks - sourdough, kimchi, kombucha - and understanding the microbiology behind them.",
+    "keywords": ["sourdough", "kimchi", "kombucha", "starter", "brine"]
+  }
+}

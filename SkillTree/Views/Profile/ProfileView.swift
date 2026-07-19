@@ -13,6 +13,13 @@ struct ProfileView: View {
     /// evaluated ShareLink arguments would otherwise cause.
     @State private var shareImage = Image(systemName: "circle.hexagongrid.fill")
 
+    #if DEBUG
+    @AppStorage(SynthesisConfiguration.endpointOverrideKey)
+    private var synthesisEndpointOverride = ""
+    @AppStorage(SynthesisConfiguration.mockEnabledKey)
+    private var synthesisMockEnabled = false
+    #endif
+
     /// A cheap fingerprint of everything the share card draws from.
     private var shareSignature: String {
         "\(store.totalXP)-\(store.currentStreak)-\(store.data.claims.count)-\(store.data.entries.count)"
@@ -26,6 +33,9 @@ struct ProfileView: View {
                     statsRow
                     reviewsLink
                     logInterpreterCard
+                    #if DEBUG
+                    synthesisDebugCard
+                    #endif
                     topSkills
                     badgeWall
                 }
@@ -267,6 +277,40 @@ struct ProfileView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
     }
+
+    #if DEBUG
+    /// DEBUG-only synthesis settings (design §2): endpoint override + fixture
+    /// mock toggle, sharing UserDefaults keys with SynthesisConfiguration.
+    /// Release builds compile this out entirely — endpoint configuration
+    /// there is the Info.plist SYNTHESIS_ENDPOINT key alone.
+    private var synthesisDebugCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Image(systemName: "wrench.and.screwdriver")
+                    .font(.subheadline)
+                    .foregroundStyle(.orange)
+                Text("Synthesis (DEBUG)")
+                    .font(.headline)
+                Spacer()
+                Text(SynthesisConfiguration.isAvailable() ? "Configured" : "Off")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+            TextField("Endpoint override (http://localhost:8787)", text: $synthesisEndpointOverride)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .font(.callout.monospaced())
+            Toggle("Mock backend (bundled fixtures)", isOn: $synthesisMockEnabled)
+                .font(.subheadline)
+            Text("Debug builds only. The mock answers every synthesis request with fixture atoms through the production client path.")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+    #endif
 
     private var interpreterStatusText: String {
         switch modelManager.state {
