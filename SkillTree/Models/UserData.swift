@@ -106,13 +106,17 @@ struct UserCategory: Codable, Hashable, Identifiable {
     var anchorText: String { description }
 }
 
-extension UserCategory {
-    /// Stable slug id for a user-created category ("Home Repair" ->
-    /// "user-home-repair"), uniquified against the existing id set.
-    static func makeId(name: String, existingIds: Set<String>) -> String {
+/// Shared machinery for generated stable ids. Ids are never author-typed:
+/// generation is what keeps the KB and user id namespaces disjoint by
+/// construction (user ids always start with "user-").
+enum GeneratedID {
+    /// Lowercased letters/digits with runs of everything else collapsed to
+    /// single dashes ("Home Repair!" -> "home-repair"); `fallback` when
+    /// nothing survives.
+    static func slug(_ text: String, fallback: String) -> String {
         var slug = ""
         var lastWasDash = false
-        for ch in name.lowercased() {
+        for ch in text.lowercased() {
             if ch.isLetter || ch.isNumber {
                 slug.append(ch)
                 lastWasDash = false
@@ -122,12 +126,40 @@ extension UserCategory {
             }
         }
         while slug.hasSuffix("-") { slug.removeLast() }
-        if slug.isEmpty { slug = "skill" }
-        let base = "user-\(slug)"
+        return slug.isEmpty ? fallback : slug
+    }
+
+    /// `base`, or `base-2`, `base-3`, … — the first not already taken.
+    static func uniquified(_ base: String, existingIds: Set<String>) -> String {
         if !existingIds.contains(base) { return base }
         var counter = 2
         while existingIds.contains("\(base)-\(counter)") { counter += 1 }
         return "\(base)-\(counter)"
+    }
+}
+
+extension UserCategory {
+    /// Stable slug id for a user-created category ("Home Repair" ->
+    /// "user-home-repair"), uniquified against the existing id set.
+    static func makeId(name: String, existingIds: Set<String>) -> String {
+        GeneratedID.uniquified(
+            "user-\(GeneratedID.slug(name, fallback: "skill"))",
+            existingIds: existingIds)
+    }
+}
+
+extension UserAtom {
+    /// Stable generated id for a user-authored atom:
+    /// "user-<category-stem>-<title-slug>" ("Build a bookshelf" in
+    /// user-woodworking -> "user-woodworking-build-a-bookshelf"), uniquified
+    /// against the existing id set (KB atom ids ∪ user atom ids). The
+    /// "user-" prefix keeps the namespaces disjoint by construction even
+    /// when extending a KB category.
+    static func makeId(categoryId: String, title: String, existingIds: Set<String>) -> String {
+        let stem = categoryId.hasPrefix("user-") ? categoryId : "user-\(categoryId)"
+        return GeneratedID.uniquified(
+            "\(stem)-\(GeneratedID.slug(title, fallback: "milestone"))",
+            existingIds: existingIds)
     }
 }
 

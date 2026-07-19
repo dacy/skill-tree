@@ -278,13 +278,49 @@ final class AppStore {
         save()
     }
 
-    func addUserAtom(_ atom: UserAtom) {
+    /// Schema bounds every user atom must satisfy on save (spec §1 fact 5):
+    /// tier 1–5, XP inside the 10–50 rubric band, non-empty title.
+    static func isValidUserAtom(_ atom: UserAtom) -> Bool {
+        TreeAssembler.tierRange.contains(atom.tier)
+            && XPEngine.dailyLogXPRange.contains(atom.xp)
+            && !atom.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    @discardableResult
+    func addUserAtom(_ atom: UserAtom) -> Bool {
+        guard Self.isValidUserAtom(atom) else { return false }
         // User atoms may not shadow KB ids: origin inference in claim(atom:...)
         // and claimedAtomIds dedupe both rely on the namespaces staying disjoint.
-        guard kb.atom(id: atom.id) == nil else { return }
-        guard !data.userAtoms.contains(where: { $0.id == atom.id }) else { return }
+        guard kb.atom(id: atom.id) == nil else { return false }
+        guard !data.userAtoms.contains(where: { $0.id == atom.id }) else { return false }
         data.userAtoms.append(atom)
         save()
+        return true
+    }
+
+    /// Rewrites a user atom in place — same stable id, same category. The
+    /// assembler picks the change up on next generation; existing claims are
+    /// snapshots and never change (spec §4).
+    @discardableResult
+    func updateUserAtom(_ atom: UserAtom) -> Bool {
+        guard Self.isValidUserAtom(atom) else { return false }
+        guard let index = data.userAtoms.firstIndex(where: { $0.id == atom.id }),
+              data.userAtoms[index].categoryId == atom.categoryId
+        else { return false }
+        data.userAtoms[index] = atom
+        save()
+        return true
+    }
+
+    /// Removes a user atom from the pool. Claims that reference it are
+    /// self-contained snapshots: they stay renderable and remain pinned in
+    /// the generated tree forever (assembler guarantee).
+    @discardableResult
+    func removeUserAtom(id: String) -> Bool {
+        guard data.userAtoms.contains(where: { $0.id == id }) else { return false }
+        data.userAtoms.removeAll { $0.id == id }
+        save()
+        return true
     }
 
     // MARK: - Projection (XP, levels)
