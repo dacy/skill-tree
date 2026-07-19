@@ -10,6 +10,12 @@ struct SkillGridView: View {
     @State private var showMakeSense = false
     /// Card whose "Remove from board" is awaiting confirmation.
     @State private var pendingRemoval: CategoryDescriptor?
+    /// Path-driven so programmatic navigation (jump into a just-created
+    /// skill's empty tree) is possible; NavigationLink(value:) pushes onto
+    /// the same path.
+    @State private var path = NavigationPath()
+    @State private var showCreateSkill = false
+    @State private var pendingCreatedCategoryId: String?
 
     private var lens: Lens { lensTag.map { Lens(tag: $0) } ?? .all }
 
@@ -32,7 +38,7 @@ struct SkillGridView: View {
         let hasAnyEmerging = !all.isEmpty
         let emerging = lensTag == nil ? all : store.emergingCategories(lens: lens)
 
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 24) {
                     if store.boardCategories.isEmpty {
@@ -50,6 +56,15 @@ struct SkillGridView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
+
+                            Button {
+                                showCreateSkill = true
+                            } label: {
+                                Label("New skill", systemImage: "plus")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            .padding(.top, 4)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 28)
@@ -71,6 +86,13 @@ struct SkillGridView: View {
                                     }
                                 }
                             }
+
+                            Button {
+                                showCreateSkill = true
+                            } label: {
+                                NewSkillTile()
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
 
@@ -100,6 +122,16 @@ struct SkillGridView: View {
                 }
             } message: { _ in
                 Text("This removes the skill from the board but touches no other fact. Your history, claims, and levels return intact if you re-materialize it.")
+            }
+            .sheet(isPresented: $showCreateSkill, onDismiss: {
+                if let id = pendingCreatedCategoryId {
+                    pendingCreatedCategoryId = nil
+                    path.append(SkillDestination(categoryId: id, lens: .all))
+                }
+            }) {
+                CreateSkillView { newCategoryId in
+                    pendingCreatedCategoryId = newCategoryId
+                }
             }
             .navigationDestination(for: SkillDestination.self) { destination in
                 // V1 relic gone from the grid: every card now opens the
@@ -230,6 +262,35 @@ struct CategoryCard: View {
             .foregroundStyle(.secondary)
         }
         .card()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Trailing "New skill" tile — same footprint as a category card, dashed
+/// affordance language borrowed from TodayView's composer button.
+struct NewSkillTile: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "plus.circle.fill")
+                .font(.title)
+                .foregroundStyle(Color.accentColor)
+            Text("New skill")
+                .font(.subheadline.weight(.semibold))
+            Text("Define it — your log starts feeding it immediately")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, minHeight: 120)
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                .fill(Color.accentColor.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+        )
         .accessibilityElement(children: .combine)
     }
 }
