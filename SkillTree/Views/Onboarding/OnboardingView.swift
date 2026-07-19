@@ -189,7 +189,7 @@ struct OnboardingView: View {
     private func logFirstEntry() {
         let trimmed = logText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        ComposerFields.commitPendingTag(&logTagText, into: &logTags)
+        TagEditorField.commitPendingTag(&logTagText, into: &logTags)
         let gained = store.addEntry(text: trimmed, tags: logTags)
 
         // Clear the composer's fields now that the entry is saved — defense

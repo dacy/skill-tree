@@ -14,17 +14,48 @@ struct ClaimDetailView: View {
     let tree: GeneratedTree
     /// Previewing an unmaterialized category: claiming is disabled and the
     /// claim section is replaced by a hint to materialize first.
-    var previewMode: Bool = false
+    let previewMode: Bool
     /// Set by callers (today: `MilestoneSuggestionsView`) whose category may
     /// not be on the board yet: a confirmed claim here is the user's explicit
     /// intent, so it materializes-then-claims atomically via
     /// `store.claimMaterializingIfNeeded`. Mere navigation into this view
     /// must never materialize — only an actual "Mark as Achieved" tap does,
     /// and only when this flag says the category needs it.
-    var materializesOnClaim: Bool = false
+    let materializesOnClaim: Bool
+    /// The lens context this claim flow was opened from (spec §5: claims
+    /// pick up tags from the active filter context). Only seeds the default
+    /// tags below — never stored on anything but the claim the user confirms.
+    let lens: Lens
 
     @State private var evidence = ""
+    @State private var tags: [String]
+    @State private var tagText = ""
+    @State private var editingClaimTags = false
     @State private var justClaimed = false
+
+    init(
+        category: CategoryDescriptor,
+        node: TreeNode,
+        tree: GeneratedTree,
+        previewMode: Bool = false,
+        materializesOnClaim: Bool = false,
+        lens: Lens = .all
+    ) {
+        self.category = category
+        self.node = node
+        self.tree = tree
+        self.previewMode = previewMode
+        self.materializesOnClaim = materializesOnClaim
+        self.lens = lens
+        self._tags = State(initialValue: Self.defaultTags(for: lens))
+    }
+
+    /// A tag lens pre-fills the claim's tags ("found under #work, so this
+    /// claim is #work by default") — editable before confirm; no lens means
+    /// the empty default, unchanged behavior.
+    static func defaultTags(for lens: Lens) -> [String] {
+        lens.tag.map { [$0] } ?? []
+    }
 
     /// Prefers the tree snapshot's claim id (covers synthesized claims, whose
     /// node id isn't an atom id), but falls back to an atom-id lookup so a
@@ -129,9 +160,32 @@ struct ClaimDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+
+            // Tags stay editable after the fact (spec §5) — the snapshot's
+            // one user-owned, mutable field.
+            HStack(spacing: 8) {
+                if claim.tags.isEmpty {
+                    Text("No tags")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                } else {
+                    Text(claim.tags.map { "#\($0)" }.joined(separator: "  "))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Button("Edit tags") { editingClaimTags = true }
+                    .font(.caption.weight(.medium))
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+        .sheet(isPresented: $editingClaimTags) {
+            EditTagsSheet(title: "Claim tags", initialTags: claim.tags) { newTags in
+                store.updateClaimTags(claimId: claim.id, tags: newTags)
+            }
+        }
     }
 
     // MARK: Locked
@@ -197,6 +251,12 @@ struct ClaimDetailView: View {
                             .fill(Color(.secondarySystemGroupedBackground))
                     )
 
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Tags")
+                        .font(.subheadline.weight(.medium))
+                    TagEditorField(tags: $tags, tagText: $tagText)
+                }
+
                 Button {
                     claimNode(atom: atom)
                 } label: {
@@ -224,9 +284,10 @@ struct ClaimDetailView: View {
     private func claimNode(atom: CapabilityAtom) {
         let trimmed = evidence.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        TagEditorField.commitPendingTag(&tagText, into: &tags)
         let accepted = materializesOnClaim
-            ? store.claimMaterializingIfNeeded(atom: atom, categoryId: category.id, evidence: trimmed, tags: [])
-            : store.claim(atom: atom, categoryId: category.id, evidence: trimmed, tags: [])
+            ? store.claimMaterializingIfNeeded(atom: atom, categoryId: category.id, evidence: trimmed, tags: tags)
+            : store.claim(atom: atom, categoryId: category.id, evidence: trimmed, tags: tags)
         // Celebrate only when the store actually appended a claim — a
         // rejected claim (materialization guard, atom-id dedupe) must not
         // fire confetti/haptics for something that didn't happen.

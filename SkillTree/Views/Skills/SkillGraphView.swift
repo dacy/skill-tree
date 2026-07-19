@@ -196,7 +196,9 @@ struct SkillGraphView: View {
         .sheet(item: $selectedNode) { node in
             if let tree {
                 NavigationStack {
-                    ClaimDetailView(category: category, node: node, tree: tree, previewMode: previewMode)
+                    ClaimDetailView(
+                        category: category, node: node, tree: tree,
+                        previewMode: previewMode, lens: lens)
                 }
                 .presentationDetents([.medium, .large])
             }

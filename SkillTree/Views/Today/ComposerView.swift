@@ -48,7 +48,7 @@ struct ComposerView: View {
     private func saveEntry() {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        ComposerFields.commitPendingTag(&tagText, into: &tags)  // capture a tag typed but not yet committed
+        TagEditorField.commitPendingTag(&tagText, into: &tags)  // capture a tag typed but not yet committed
         // Classify from the final text rather than trusting onChange state —
         // programmatic text changes (e.g. some dictation paths) bypass onChange.
         let awardedIds = Set(
@@ -226,87 +226,8 @@ struct ComposerFields: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Tags")
                 .font(.subheadline.weight(.semibold))
-
-            if !tags.isEmpty {
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 110), alignment: .leading)],
-                    alignment: .leading, spacing: 8
-                ) {
-                    ForEach(tags, id: \.self) { tag in
-                        Button {
-                            tags.removeAll { $0 == tag }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text("#\(tag)")
-                                    .font(.caption.weight(.medium))
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.caption2)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .foregroundStyle(Color.accentColor)
-                            .background(Capsule().fill(Color.accentColor.opacity(0.14)))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Remove tag \(tag)")
-                    }
-                }
-            }
-
-            TextField("Add a tag — work, side-project…", text: $tagText)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .onSubmit { commitTag() }
-                .padding(10)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color(.secondarySystemGroupedBackground))
-                )
-
-            if !tagCompletions.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(tagCompletions, id: \.self) { tag in
-                            Button {
-                                tags.append(tag)
-                                tagText = ""
-                            } label: {
-                                Text("#\(tag)")
-                                    .font(.caption)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .foregroundStyle(.secondary)
-                                    .background(Capsule().fill(Color(.tertiarySystemFill)))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
+            TagEditorField(tags: $tags, tagText: $tagText)
         }
-    }
-
-    /// Existing tags matching the current fragment (all of them when empty).
-    private var tagCompletions: [String] {
-        let fragment = tagText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return store.allTags
-            .filter { !tags.contains($0) && (fragment.isEmpty || $0.hasPrefix(fragment)) }
-            .prefix(6)
-            .map { $0 }
-    }
-
-    private func commitTag() {
-        Self.commitPendingTag(&tagText, into: &tags)
-    }
-
-    /// Folds an in-progress tag fragment into `tags`, exactly as pressing
-    /// return on the tag field would. Both hosts call this right before they
-    /// persist, so a typed-but-uncommitted tag isn't silently dropped.
-    static func commitPendingTag(_ tagText: inout String, into tags: inout [String]) {
-        let tag = tagText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        tagText = ""
-        guard !tag.isEmpty, !tags.contains(tag) else { return }
-        tags.append(tag)
     }
 }
 

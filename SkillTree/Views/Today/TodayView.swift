@@ -7,6 +7,9 @@ struct TodayView: View {
     @State private var pendingSuggestions: [SuggestedMilestone] = []
     @State private var showSuggestions = false
     @State private var lastGain: Int? = nil
+    /// Entry whose tags are being edited (spec §5: entry tags are editable
+    /// later from the journal).
+    @State private var editingEntry: LogEntry?
 
     var body: some View {
         NavigationStack {
@@ -38,6 +41,11 @@ struct TodayView: View {
             .sheet(isPresented: $showSuggestions) {
                 MilestoneSuggestionsView(suggestions: pendingSuggestions)
                     .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $editingEntry) { entry in
+                EditTagsSheet(title: "Entry tags", initialTags: entry.tags) { newTags in
+                    store.updateTags(entryId: entry.id, tags: newTags)
+                }
             }
             .sensoryFeedback(.success, trigger: lastGain) { _, new in new != nil }
             .alert("Your history was re-scored", isPresented: rescorePresented) {
@@ -115,6 +123,11 @@ struct TodayView: View {
                     ForEach(group.entries) { entry in
                         EntryRow(entry: entry)
                             .contextMenu {
+                                Button {
+                                    editingEntry = entry
+                                } label: {
+                                    Label("Edit Tags", systemImage: "tag")
+                                }
                                 Button(role: .destructive) {
                                     store.deleteEntry(entry)
                                 } label: {
